@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ilha dos Sonhos</string>
+    <string name="title_activity_main">Ilha dos Sonhos</string>
+    <string name="package_name">com.ilhadossonhos.app</string>
+    <string name="custom_url_scheme">com.ilhadossonhos.app</string>
+</resources>

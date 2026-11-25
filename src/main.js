@@ -38,6 +38,8 @@ import {
   createFestivalSystem,
   generateContextualReviews,
 } from './systems/reputationAndFestivals.js';
+import { bindAppLifecycle, openExternalDownload } from './platform/platform.js';
+import { checkForOfficialUpdate } from './platform/updater.js';
 import './style.css';
 
 const saveManager = createSaveManager();
@@ -1685,17 +1687,29 @@ document.querySelector('#clockPill').addEventListener('click', () => {
   showToast(sp === 0 ? 'Tempo pausado' : `Velocidade do tempo: ${sp}x`);
 });
 
-// 13. CAMERA CONTROLS & 3D OBJECT CLICK SELECTION (NO BUILDING!)
+// 13. CAMERA CONTROLS (MOUSE + MULTI-TOUCH PINCH/ROTATE) & 3D OBJECT CLICK SELECTION
 let dragMode = null;
 let lastX = 0;
 let lastY = 0;
 let movedDist = 0;
+const activePointers = new Map();
+let pinchLastDist = 0;
+let pinchLastAngle = 0;
 const raycaster = new THREE.Raycaster();
 const ndcPointer = new THREE.Vector2();
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   if (!introMenu.isPlaying()) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePointers.size === 2) {
+    const pts = Array.from(activePointers.values());
+    pinchLastDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    pinchLastAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    dragMode = 'pinch';
+    movedDist = 20; // Cancel single-tap click when pinching
+    return;
+  }
   dragMode = e.button === 2 || e.shiftKey ? 'orbit' : 'pan';
   lastX = e.clientX;
   lastY = e.clientY;
@@ -1704,7 +1718,28 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('pointermove', (e) => {
   if (!introMenu.isPlaying() || !dragMode) return;
-  // Clamp raw mouse deltas so fast flicks or lag spikes NEVER cause runaway camera jumps!
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  // 2-finger pinch-to-zoom & smooth twist-to-rotate for Android/touch screens!
+  if (dragMode === 'pinch' && activePointers.size >= 2) {
+    const pts = Array.from(activePointers.values());
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    const distDelta = THREE.MathUtils.clamp(pinchLastDist - dist, -60, 60);
+    const angleDelta = Math.atan2(Math.sin(angle - pinchLastAngle), Math.cos(angle - pinchLastAngle));
+    pinchLastDist = dist;
+    pinchLastAngle = angle;
+
+    const zSpd = currentSettings.zoomSpeed || 1.0;
+    const sens = currentSettings.cameraSensitivity || 1.0;
+    camState.desiredDistance = THREE.MathUtils.clamp(camState.desiredDistance + distDelta * 0.22 * zSpd, 18, 220);
+    camState.desiredAngle -= THREE.MathUtils.clamp(angleDelta, -0.15, 0.15) * 0.85 * sens;
+    return;
+  }
+
+  // Clamp raw mouse/touch deltas so fast flicks or lag spikes NEVER cause runaway camera jumps!
   const dx = THREE.MathUtils.clamp(e.clientX - lastX, -42, 42);
   const dy = THREE.MathUtils.clamp(e.clientY - lastY, -42, 42);
   movedDist += Math.abs(dx) + Math.abs(dy);
@@ -1731,7 +1766,15 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
-  const wasClick = movedDist < 7;
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 1) {
+    const rem = Array.from(activePointers.values())[0];
+    lastX = rem.x;
+    lastY = rem.y;
+    dragMode = 'pan';
+    return;
+  }
+  const wasClick = movedDist < 7 && dragMode !== 'pinch';
   dragMode = null;
   if (!wasClick) return;
 
@@ -1800,7 +1843,37 @@ canvas.addEventListener('pointerup', (e) => {
     }
   }
 });
-canvas.addEventListener('pointercancel', () => { dragMode = null; });
+canvas.addEventListener('pointercancel', (e) => {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 0) dragMode = null;
+});
+
+// Safe WebGL context loss/restore handling (critical for Android GPU reclamation)
+let appPausedInBackground = false;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  appPausedInBackground = true;
+  saveState();
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  appPausedInBackground = false;
+  lastTime = 0;
+  applyGraphicsSettings(currentSettings);
+});
+
+// Safe background/foreground lifecycle (auto-save + pause/resume audio on Android & Web tab switch)
+bindAppLifecycle({
+  onPause: () => {
+    appPausedInBackground = true;
+    saveState();
+    audio.suspendForBackground();
+  },
+  onResume: () => {
+    appPausedInBackground = false;
+    lastTime = 0;
+    audio.resumeFromBackground();
+  },
+});
 
 canvas.addEventListener('wheel', (e) => {
   if (!introMenu.isPlaying()) return;
@@ -1845,6 +1918,7 @@ const lastSyncedRegionWeight = Object.fromEntries(ISLANDS.map((i) => [i.id, -1])
 
 function animate(now) {
   requestAnimationFrame(animate);
+  if (appPausedInBackground) return;
   const time = now * 0.001;
   const dt = lastTime ? Math.min((now - lastTime) * 0.001, 0.05) : 0.016;
   lastTime = now;
@@ -2001,4 +2075,18 @@ function animate(now) {
 
 buildArchipelago().then(() => {
   requestAnimationFrame(animate);
+  // Non-blocking official update check (never blocks boot if offline or unavailable)
+  checkForOfficialUpdate().then((res) => {
+    if (res.status === 'update_available') {
+      const dlUrl = res.apkDownloadUrl || res.releaseUrl;
+      notices.push({
+        title: `Nova versão disponível: v${res.latestVersion}!`,
+        subtitle: 'Clique para baixar a atualização oficial mantendo seus saves.',
+        type: 'info',
+        dedupeKey: `app_update_${res.latestVersion}`,
+        cooldownMs: 3600000,
+        onClick: () => openExternalDownload(dlUrl),
+      });
+    }
+  }).catch(() => {});
 });

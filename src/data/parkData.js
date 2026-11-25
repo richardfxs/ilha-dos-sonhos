@@ -1,4 +1,7 @@
-export const MODEL_BASE = '/assets/models/';
+const _base = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL)
+  ? import.meta.env.BASE_URL
+  : '/';
+export const MODEL_BASE = `${_base.endsWith('/') ? _base : `${_base}/`}assets/models/`;
 
 /**
  * 6-Island Archipelago Progression — ordered from smallest starter island to largest flagship island.

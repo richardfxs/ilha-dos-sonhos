@@ -11,7 +11,9 @@ const modelCache = new Map();
  * and glowing lanterns/windows can brighten naturally at night.
  */
 export async function loadParkAsset(relativeOrFullUrl) {
-  const url = relativeOrFullUrl.startsWith('/') ? relativeOrFullUrl : `${MODEL_BASE}${relativeOrFullUrl}`;
+  const url = (relativeOrFullUrl.startsWith('/') || relativeOrFullUrl.startsWith('./') || relativeOrFullUrl.startsWith('http'))
+    ? relativeOrFullUrl
+    : `${MODEL_BASE}${relativeOrFullUrl}`;
   let pending = modelCache.get(url);
   if (!pending) {
     pending = loader.loadAsync(url).then(({ scene }) => {

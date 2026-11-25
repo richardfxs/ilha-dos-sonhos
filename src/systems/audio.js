@@ -326,6 +326,18 @@ export function createAudioManager(initialSettings) {
     ctx = null;
   }
 
+  function suspendForBackground() {
+    if (ctx && ctx.state === 'running') {
+      ctx.suspend().catch(() => {});
+    }
+  }
+
+  function resumeFromBackground() {
+    if (!disposed && ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
   // ---- EFEITOS SONOROS DISCRETOS DE UI (BARRAMENTO INDEPENDENTE) ----
   function playUiTone(freq, duration, type = 'sine', vol = 0.45, slideTo = null) {
     if (!settings.sfxEnabled || settings.sfxVolume <= 0.01) return;
@@ -378,6 +390,8 @@ export function createAudioManager(initialSettings) {
     startSoundtrack,
     stopMusic,
     dispose,
+    suspendForBackground,
+    resumeFromBackground,
     playHover,
     playClick,
     playConfirm,

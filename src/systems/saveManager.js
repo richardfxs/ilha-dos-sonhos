@@ -1,4 +1,5 @@
 import { ISLAND_BY_ID, STAFF_ROLE_BY_ID } from '../data/parkData.js';
+import { getPlatformDefaultQuality } from '../platform/platform.js';
 
 const LEGACY_SAVE_KEY = 'ilha-dos-sonhos-admin-v1';
 const MULTI_SAVE_KEY = 'ilha-dos-sonhos-saves-v2';
@@ -129,25 +130,27 @@ export function createSaveManager(storage = globalThis.localStorage) {
 
   // ---- SETTINGS ----
   function loadSettings() {
+    const platDef = getPlatformDefaultQuality();
+    const defaults = { ...DEFAULT_SETTINGS, quality: platDef.quality, resolutionScale: platDef.resolutionScale };
     try {
       const raw = safeGet(SETTINGS_KEY);
-      if (!raw) return { ...DEFAULT_SETTINGS };
+      if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       return {
-        musicVolume: typeof parsed.musicVolume === 'number' ? Math.max(0, Math.min(1, parsed.musicVolume)) : DEFAULT_SETTINGS.musicVolume,
-        sfxVolume: typeof parsed.sfxVolume === 'number' ? Math.max(0, Math.min(1, parsed.sfxVolume)) : DEFAULT_SETTINGS.sfxVolume,
-        musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : DEFAULT_SETTINGS.musicEnabled,
-        sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : DEFAULT_SETTINGS.sfxEnabled,
-        quality: ['low', 'medium', 'high'].includes(parsed.quality) ? parsed.quality : DEFAULT_SETTINGS.quality,
-        resolutionScale: [0.7, 0.85, 1.0].includes(parsed.resolutionScale) ? parsed.resolutionScale : DEFAULT_SETTINGS.resolutionScale,
+        musicVolume: typeof parsed.musicVolume === 'number' ? Math.max(0, Math.min(1, parsed.musicVolume)) : defaults.musicVolume,
+        sfxVolume: typeof parsed.sfxVolume === 'number' ? Math.max(0, Math.min(1, parsed.sfxVolume)) : defaults.sfxVolume,
+        musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : defaults.musicEnabled,
+        sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : defaults.sfxEnabled,
+        quality: ['low', 'medium', 'high'].includes(parsed.quality) ? parsed.quality : defaults.quality,
+        resolutionScale: [0.7, 0.85, 1.0].includes(parsed.resolutionScale) ? parsed.resolutionScale : defaults.resolutionScale,
         skipIntro: Boolean(parsed.skipIntro),
-        cameraSensitivity: typeof parsed.cameraSensitivity === 'number' ? Math.max(0.5, Math.min(1.8, parsed.cameraSensitivity)) : DEFAULT_SETTINGS.cameraSensitivity,
-        zoomSpeed: typeof parsed.zoomSpeed === 'number' ? Math.max(0.5, Math.min(1.8, parsed.zoomSpeed)) : DEFAULT_SETTINGS.zoomSpeed,
-        panSpeed: typeof parsed.panSpeed === 'number' ? Math.max(0.5, Math.min(1.8, parsed.panSpeed)) : DEFAULT_SETTINGS.panSpeed,
+        cameraSensitivity: typeof parsed.cameraSensitivity === 'number' ? Math.max(0.5, Math.min(1.8, parsed.cameraSensitivity)) : defaults.cameraSensitivity,
+        zoomSpeed: typeof parsed.zoomSpeed === 'number' ? Math.max(0.5, Math.min(1.8, parsed.zoomSpeed)) : defaults.zoomSpeed,
+        panSpeed: typeof parsed.panSpeed === 'number' ? Math.max(0.5, Math.min(1.8, parsed.panSpeed)) : defaults.panSpeed,
         invertVertical: Boolean(parsed.invertVertical),
       };
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      return defaults;
     }
   }
 

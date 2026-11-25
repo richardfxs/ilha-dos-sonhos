@@ -1,3 +1,7 @@
+import { APP_IDENTITY } from '../platform/version.js';
+import { checkForOfficialUpdate } from '../platform/updater.js';
+import { openExternalDownload } from '../platform/platform.js';
+
 /**
  * In-Game Settings & Control Menu Controller.
  * Reuses the official audio, saveManager, and graphics settings pipelines without duplication.
@@ -39,6 +43,10 @@ export function createInGameMenuController({
         <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         <span>VOLTAR AO MENU PRINCIPAL</span>
       </button>
+      <button type="button" class="ingame-opt-btn" id="igCheckUpdate">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <span>ATUALIZAÇÕES (v${APP_IDENTITY.version})</span>
+      </button>
       <button type="button" class="ingame-opt-btn danger" id="igExit">
         <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         <span>SAIR DO JOGO</span>
@@ -56,6 +64,10 @@ export function createInGameMenuController({
     bodyEl.querySelector('#igMainMenu').addEventListener('click', () => {
       audio.playClick();
       renderConfirmMainMenu();
+    });
+    bodyEl.querySelector('#igCheckUpdate').addEventListener('click', () => {
+      audio.playClick();
+      renderUpdateView();
     });
     bodyEl.querySelector('#igExit').addEventListener('click', () => {
       audio.playClick();
@@ -213,6 +225,63 @@ export function createInGameMenuController({
       audio.playBack();
       renderMainView();
     });
+  }
+
+  async function renderUpdateView() {
+    titleEl.textContent = `Atualizações • v${APP_IDENTITY.version}`;
+    bodyEl.innerHTML = `
+      <div class="alert-box sev-info">
+        <b>Verificando versão oficial...</b>
+        <p>Consultando lançamentos oficiais de Ilha dos Sonhos. Seus saves e configurações são sempre preservados.</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="igUpdBack" style="flex:1">Voltar</button>
+      </div>
+    `;
+    bodyEl.querySelector('#igUpdBack')?.addEventListener('click', () => { audio.playBack(); renderMainView(); });
+
+    const res = await checkForOfficialUpdate();
+    if (!open) return;
+
+    if (res.status === 'update_available') {
+      const dlUrl = res.apkDownloadUrl || res.releaseUrl;
+      bodyEl.innerHTML = `
+        <div class="alert-box sev-positive">
+          <b>Nova versão disponível: v${res.latestVersion}</b>
+          <p>${res.releaseNotes}</p>
+          <p style="margin-top:6px;opacity:0.85;">No Android, o arquivo APK será baixado para confirmação segura pelo instalador do sistema, mantendo seus saves.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="igUpdDownload">BAIXAR v${res.latestVersion}</button>
+          <button type="button" class="btn-secondary" id="igUpdBack">Voltar</button>
+        </div>
+      `;
+      bodyEl.querySelector('#igUpdDownload')?.addEventListener('click', () => {
+        audio.playConfirm();
+        openExternalDownload(dlUrl);
+      });
+    } else if (res.status === 'up_to_date') {
+      bodyEl.innerHTML = `
+        <div class="alert-box sev-positive">
+          <b>Você já está na versão mais recente (v${APP_IDENTITY.version})</b>
+          <p>Nenhuma atualização pendente no momento.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="igUpdBack" style="flex:1">Voltar</button>
+        </div>
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <div class="alert-box sev-info">
+          <b>Versão instalada: v${APP_IDENTITY.version}</b>
+          <p>Não foi possível consultar atualizações agora (sem conexão ou consulta indisponível). Você pode continuar jogando normalmente.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="igUpdBack" style="flex:1">Voltar</button>
+        </div>
+      `;
+    }
+    bodyEl.querySelector('#igUpdBack')?.addEventListener('click', () => { audio.playBack(); renderMainView(); });
   }
 
   function renderConfirmExit() {

@@ -23,7 +23,9 @@ google-services.json
 android/.gradle/
 android/build/
 android/app/build/
+android/app/src/main/assets/public/
 android/local.properties
+*.apk
 .idea/
 .vscode/
 
