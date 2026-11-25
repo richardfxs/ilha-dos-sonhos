@@ -17,14 +17,33 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
-      - name: Verify Public Web Bundle (site-dist + 64 GLBs)
+
+      - name: Include Existing Official Signed APK in site-dist/downloads/
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
         run: |
+          mkdir -p site-dist/downloads
+          LATEST_TAG=$(gh release view --repo richardfxs/ilha-dos-sonhos-releases --json tagName --jq '.tagName')
+          echo "Fetching existing official signed APK from release $LATEST_TAG..."
+          gh release download "$LATEST_TAG" --repo richardfxs/ilha-dos-sonhos-releases --pattern "ilha-dos-sonhos.apk" --dir site-dist/downloads --clobber
+          test -s site-dist/downloads/ilha-dos-sonhos.apk
+          APK_SIZE=$(stat -c%s site-dist/downloads/ilha-dos-sonhos.apk)
+          CLEAN_VER="${LATEST_TAG#v}"
+          printf '{"version":"%s","fileName":"ilha-dos-sonhos.apk","sizeBytes":%s}\n' "$CLEAN_VER" "$APK_SIZE" > site-dist/downloads/meta.json
+          echo "Included official APK ($APK_SIZE bytes) and meta.json for v$CLEAN_VER"
+
+      - name: Verify Public Web Bundle, Official APK, CNAME & 64 GLBs
+        run: |
+          test -f site-dist/CNAME
           test -f site-dist/index.html
           test -f site-dist/download.html
           test -f site-dist/jogar/index.html
+          test -s site-dist/downloads/ilha-dos-sonhos.apk
+          test -f site-dist/downloads/meta.json
           GLB_COUNT=$(find site-dist/jogar/assets/models -name '*.glb' | wc -l)
           echo "Web GLB count: $GLB_COUNT"
           test "$GLB_COUNT" -eq 64
+
       - name: Publish Static site-dist to richardfxs/ilha-dos-sonhos-releases (gh-pages)
         env:
           DEPLOY_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
@@ -39,7 +58,7 @@ jobs:
           git config user.name "Ilha dos Sonhos Release Bot"
           git config user.email "richardfxs@users.noreply.github.com"
           git add -A
-          git commit -m "deploy: official website & web game (static build only)"
+          git commit -m "deploy: official website, direct APK download & web game (static build only)"
           git push --force "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" gh-pages
       - name: Ensure GitHub Pages is enabled on gh-pages branch
         env:
