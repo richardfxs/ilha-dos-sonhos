@@ -3,13 +3,15 @@ import { downloadUpdateWithProgress, formatBytes, isTrustedDownloadUrl } from '.
 import { isAndroidBrowser, isCapacitorAndroid, openExternalDownload } from './platform.js';
 
 /**
- * Discreet title-screen update pop-up for Ilha dos Sonhos.
+ * Unified discreet update pop-up for Ilha dos Sonhos (used by both automatic boot check
+ * and manual "Atualizações" button inside the in-game menu).
+ *
  * - Only appears when an official update is available (never shows when up-to-date or offline).
- * - Non-intrusive corner card integrated into the title screen.
  * - Real streaming download progress bar (never fabricates percentage).
- * - Safe cancellation, retry on connection error, and official Android/Web handoff.
+ * - Safe cancellation, retry on connection error, and honest Android browser handoff on CORS/WebView blocks.
+ * - On Web (Desktop): saves cleanly and reloads the game without redirecting to an external releases page.
  */
-export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) {
+export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload, mountTarget, autoStart = false } = {}) {
   if (typeof document === 'undefined' || !updateInfo?.hasUpdate) return null;
 
   const existing = document.getElementById('updatePopupCard');
@@ -66,8 +68,8 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
       ? (totalBytes > 0 ? `${formatBytes(loadedBytes)} / ${formatBytes(totalBytes)}` : formatBytes(loadedBytes))
       : (totalBytes > 0 ? `Tamanho: ${formatBytes(totalBytes)}` : '');
 
-    const pctText = typeof percent === 'number' ? `${percent}%` : '';
     const isDeterminate = typeof percent === 'number';
+    const pctText = isDeterminate ? `${percent}%` : '';
 
     card.innerHTML = `
       <div class="up-header">
@@ -92,42 +94,67 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
     });
   };
 
-  const renderAndroidReady = (downloadHref, usedDirectBlob) => {
+  const renderAndroidDownloaded = (blobHref) => {
     card.innerHTML = `
       <div class="up-header">
         <span class="up-badge">✅ DOWNLOAD CONCLUÍDO</span>
         <span class="up-versions">v${updateInfo.latestVersion}</span>
       </div>
       <h3 class="up-title">Pronto para instalar</h3>
-      <p class="up-desc">Toque no botão abaixo se o instalador do Android não abrir automaticamente. Quando solicitado, autorize a instalação para atualizar <strong>${APP_IDENTITY.name}</strong> mantendo seus saves.</p>
+      <p class="up-desc">Se o instalador do Android não abrir automaticamente, toque abaixo. Quando solicitado, autorize a instalação para atualizar <strong>${APP_IDENTITY.name}</strong> mantendo seus saves.</p>
       <div class="up-actions">
         <button type="button" class="up-btn-primary" id="upBtnInstall">INSTALAR APK</button>
         ${updateInfo.mandatory ? '' : '<button type="button" class="up-btn-later" id="upBtnClose">Fechar</button>'}
       </div>
     `;
 
-    const triggerInstall = () => {
-      if (usedDirectBlob && downloadHref) {
-        const a = document.createElement('a');
-        a.href = downloadHref;
-        a.download = `ilha-dos-sonhos-v${updateInfo.latestVersion}.apk`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } else if (isTrustedDownloadUrl(downloadHref)) {
-        openExternalDownload(downloadHref);
-      }
+    const triggerBlobInstall = () => {
+      const a = document.createElement('a');
+      a.href = blobHref;
+      a.download = `ilha-dos-sonhos-v${updateInfo.latestVersion}.apk`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     };
 
-    card.querySelector('#upBtnInstall')?.addEventListener('click', triggerInstall);
+    card.querySelector('#upBtnInstall')?.addEventListener('click', triggerBlobInstall);
     card.querySelector('#upBtnClose')?.addEventListener('click', () => {
       cleanupBlob();
       card.remove();
     });
-    triggerInstall();
+    triggerBlobInstall();
+  };
+
+  const renderAndroidBrowserHandoff = (officialUrl, message) => {
+    const safeUrl = isTrustedDownloadUrl(officialUrl) ? officialUrl : APP_IDENTITY.releasesPageUrl;
+    card.innerHTML = `
+      <div class="up-header">
+        <span class="up-badge">🌐 DOWNLOAD OFICIAL</span>
+        <span class="up-versions">v${updateInfo.latestVersion}</span>
+      </div>
+      <h3 class="up-title">Continuar no navegador</h3>
+      <p class="up-desc">${message || 'Para concluir com segurança no seu Android, o download oficial do APK será aberto no navegador. Depois, toque no arquivo baixado e autorize a instalação para atualizar mantendo seus saves.'}</p>
+      <div class="up-actions">
+        <button type="button" class="up-btn-primary" id="upBtnOpenBrowser">ABRIR NO NAVEGADOR</button>
+        <button type="button" class="up-btn-later" id="upBtnRetry">Tentar novamente</button>
+        ${updateInfo.mandatory ? '' : '<button type="button" class="up-btn-later" id="upBtnClose">Agora não</button>'}
+      </div>
+    `;
+
+    card.querySelector('#upBtnOpenBrowser')?.addEventListener('click', () => {
+      if (isTrustedDownloadUrl(safeUrl)) {
+        openExternalDownload(safeUrl);
+      }
+    });
+    card.querySelector('#upBtnRetry')?.addEventListener('click', handleStartUpdate);
+    card.querySelector('#upBtnClose')?.addEventListener('click', () => {
+      cleanupBlob();
+      card.remove();
+    });
   };
 
   const renderError = (message, fallbackUrl) => {
+    const safeUrl = isTrustedDownloadUrl(fallbackUrl) ? fallbackUrl : null;
     card.innerHTML = `
       <div class="up-header">
         <span class="up-badge">⚠️ CONEXÃO</span>
@@ -137,14 +164,14 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
       <p class="up-desc">${message}</p>
       <div class="up-actions">
         <button type="button" class="up-btn-primary" id="upBtnRetry">Tentar novamente</button>
-        ${isTrustedDownloadUrl(fallbackUrl) ? '<button type="button" class="up-btn-later" id="upBtnExternal">Abrir no navegador</button>' : ''}
+        ${safeUrl ? '<button type="button" class="up-btn-later" id="upBtnExternal">Abrir no navegador</button>' : ''}
         ${updateInfo.mandatory ? '' : '<button type="button" class="up-btn-later" id="upBtnClose">Agora não</button>'}
       </div>
     `;
 
     card.querySelector('#upBtnRetry')?.addEventListener('click', handleStartUpdate);
     card.querySelector('#upBtnExternal')?.addEventListener('click', () => {
-      openExternalDownload(fallbackUrl);
+      if (safeUrl) openExternalDownload(safeUrl);
     });
     card.querySelector('#upBtnClose')?.addEventListener('click', () => {
       cleanupBlob();
@@ -168,9 +195,12 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
       return;
     }
 
-    // If only the release page is available (no direct .apk asset), open it safely
+    // If release has no direct .apk asset URL, hand off honestly to the official releases page
     if (!updateInfo.apkDownloadUrl) {
-      renderAndroidReady(updateInfo.releaseUrl, false);
+      renderAndroidBrowserHandoff(
+        updateInfo.releaseUrl,
+        'O link oficial desta versão será aberto no navegador do Android para baixar o APK mantendo seus saves.',
+      );
       return;
     }
 
@@ -199,11 +229,19 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
     if (result.ok && result.blob) {
       cleanupBlob();
       objectUrl = URL.createObjectURL(result.blob);
-      renderAndroidReady(objectUrl, true);
+      renderAndroidDownloaded(objectUrl);
       return;
     }
 
-    // Graceful fallback if direct fetch was blocked by CORS or transient network error
+    // Honest handoff when Android WebView blocks cross-origin GitHub Releases redirect (CORS)
+    if (result.corsBlocked) {
+      renderAndroidBrowserHandoff(
+        updateInfo.apkDownloadUrl,
+        'O download direto foi redirecionado fora do aplicativo. Toque em ABRIR NO NAVEGADOR para baixar o APK oficial com segurança e instalar mantendo seus saves.',
+      );
+      return;
+    }
+
     renderError(
       result.error || 'Não foi possível baixar a atualização agora.',
       updateInfo.apkDownloadUrl || updateInfo.releaseUrl,
@@ -212,7 +250,13 @@ export function showDiscreetUpdatePopup(updateInfo, { onBeforeWebReload } = {}) 
 
   renderIdle();
 
-  const host = document.getElementById('menuLayer') || document.body;
+  const menuLayer = document.getElementById('menuLayer');
+  const host = mountTarget || (menuLayer && document.getElementById('game')?.classList.contains('in-menu') ? menuLayer : document.body);
   host.appendChild(card);
+
+  if (autoStart) {
+    handleStartUpdate();
+  }
+
   return card;
 }

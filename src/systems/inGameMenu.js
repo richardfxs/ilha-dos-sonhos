@@ -1,6 +1,6 @@
 import { APP_IDENTITY } from '../platform/version.js';
 import { checkForOfficialUpdate } from '../platform/updater.js';
-import { openExternalDownload } from '../platform/platform.js';
+import { showDiscreetUpdatePopup } from '../platform/updatePopup.js';
 
 /**
  * In-Game Settings & Control Menu Controller.
@@ -244,21 +244,27 @@ export function createInGameMenuController({
     if (!open) return;
 
     if (res.status === 'update_available') {
-      const dlUrl = res.apkDownloadUrl || res.releaseUrl;
       bodyEl.innerHTML = `
         <div class="alert-box sev-positive">
-          <b>Nova versão disponível: v${res.latestVersion}</b>
+          <b>Atualização disponível: v${APP_IDENTITY.version} → v${res.latestVersion}</b>
           <p>${res.releaseNotes}</p>
-          <p style="margin-top:6px;opacity:0.85;">No Android, o arquivo APK será baixado para confirmação segura pelo instalador do sistema, mantendo seus saves.</p>
+          <p style="margin-top:6px;opacity:0.85;">Seus saves e configurações serão preservados durante a atualização oficial.</p>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-primary" id="igUpdDownload">BAIXAR v${res.latestVersion}</button>
+          <button type="button" class="btn-primary" id="igUpdDownload">ATUALIZAR PARA v${res.latestVersion}</button>
           <button type="button" class="btn-secondary" id="igUpdBack">Voltar</button>
         </div>
       `;
       bodyEl.querySelector('#igUpdDownload')?.addEventListener('click', () => {
         audio.playConfirm();
-        openExternalDownload(dlUrl);
+        setOpen(false);
+        showDiscreetUpdatePopup(res, {
+          mountTarget: document.body,
+          autoStart: true,
+          onBeforeWebReload: () => {
+            try { onSaveGame?.(); } catch {}
+          },
+        });
       });
     } else if (res.status === 'up_to_date') {
       bodyEl.innerHTML = `

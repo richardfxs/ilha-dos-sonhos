@@ -201,9 +201,13 @@ export async function downloadUpdateWithProgress({
     if (err?.name === 'AbortError') {
       return { ok: false, cancelled: true };
     }
+    const isCorsOrNetwork = err instanceof TypeError || /cors|failed to fetch|network/i.test(String(err?.message || ''));
     return {
       ok: false,
-      error: 'Não foi possível concluir o download direto. Você pode tentar novamente ou usar o instalador oficial do navegador.',
+      corsBlocked: isCorsOrNetwork,
+      error: isCorsOrNetwork
+        ? 'O download direto não pôde ser concluído dentro do aplicativo. Continue o download oficial pelo navegador do Android.'
+        : 'Não foi possível concluir o download agora. Verifique sua conexão e tente novamente.',
       fallbackExternal: true,
     };
   }
