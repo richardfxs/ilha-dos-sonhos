@@ -23,6 +23,8 @@ ENVIRONMENT = "staging"
 ALLOWED_ORIGINS = "https://ilhadossonhos.online"
 MERCADO_PAGO_MODE = "sandbox"
 WEB_PAYMENTS_ENABLED = "false"          # Alterar para "true" SOMENTE após configurar secrets de teste (TEST-...)
+RESEND_DOMAIN_VERIFIED = "false"        # Alterar para "true" SOMENTE após verificar o domínio remetente no painel Resend
+RESEND_FROM_EMAIL = ""                  # Preencher SOMENTE com remetente autorizado do domínio verificado
 GOOGLE_PLAY_BILLING_ENABLED = "false"
 ADMOB_SSV_ENABLED = "false"
 
@@ -46,6 +48,8 @@ ENVIRONMENT = "production"
 ALLOWED_ORIGINS = "https://ilhadossonhos.online"
 MERCADO_PAGO_MODE = "disabled"          # Bloqueio explícito de produção na Fase 2A
 WEB_PAYMENTS_ENABLED = "false"
+RESEND_DOMAIN_VERIFIED = "false"
+RESEND_FROM_EMAIL = ""
 GOOGLE_PLAY_BILLING_ENABLED = "false"
 ADMOB_SSV_ENABLED = "false"
 

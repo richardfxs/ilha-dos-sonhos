@@ -17,44 +17,51 @@
 
 Execute a partir da pasta `backend/` com Wrangler (`npx wrangler`):
 
-### Passo 1 — Autenticar na conta Cloudflare
+### Passo 1 — Autenticar na conta Cloudflare (Windows PowerShell: use `npx.cmd`)
 ```powershell
-npx wrangler login
-npx wrangler whoami
+cd backend
+npx.cmd wrangler login
+npx.cmd wrangler whoami
 ```
 
-### Passo 2 — Criar o banco D1 de homologação
+### Passo 2 — Verificar recursos existentes (evitar duplicação) e criar D1 de homologação
 ```powershell
-npx wrangler d1 create ilha-dos-sonhos-monetization-staging
+npx.cmd wrangler d1 list
+# Se ilha-dos-sonhos-monetization-staging ainda não existir:
+npx.cmd wrangler d1 create ilha-dos-sonhos-monetization-staging
 ```
 Copie o `database_id` retornado pela Cloudflare.
 
 ### Passo 3 — Configurar `backend/wrangler.toml`
-1. Copie `backend/wrangler.toml.example` para `backend/wrangler.toml` *(adicione `backend/wrangler.toml` ao `.gitignore` caso não queira versionar IDs de infraestrutura)*.
+1. Copie `backend/wrangler.toml.example` para `backend/wrangler.toml`.
 2. Descomente o bloco `[[env.staging.d1_databases]]` e insira o `database_id` real de homologação.
+3. Somente após verificar o domínio no painel do **Resend**, defina `RESEND_FROM_EMAIL` (remetente autorizado do domínio verificado) e `RESEND_DOMAIN_VERIFIED = "true"`.
 
-### Passo 4 — Aplicar as migrações SQL no D1 de homologação
+### Passo 4 — Aplicar as migrações SQL (`0001` e `0002`) no D1 de homologação
 ```powershell
-npx wrangler d1 migrations apply ilha-dos-sonhos-monetization-staging --remote --env staging
+npx.cmd wrangler d1 migrations apply ilha-dos-sonhos-monetization-staging --remote --env staging
 ```
 
 ### Passo 5 — Configurar os Secrets de Homologação (NUNCA em arquivos versionados)
 ```powershell
 # Segredo aleatório (>= 32 bytes hex/base64) para assinatura de sessões de homologação
-npx wrangler secret put SESSION_SIGNING_SECRET --env staging
+npx.cmd wrangler secret put SESSION_SIGNING_SECRET --env staging
+
+# Chave API oficial do Resend (prefixo re_...)
+npx.cmd wrangler secret put RESEND_API_KEY --env staging
 
 # Credenciais de TESTE (sandbox) da aplicação no Mercado Pago Developers (prefixo TEST-...)
-npx wrangler secret put MERCADO_PAGO_ACCESS_TOKEN --env staging
-npx wrangler secret put MERCADO_PAGO_WEBHOOK_SECRET --env staging
+npx.cmd wrangler secret put MERCADO_PAGO_ACCESS_TOKEN --env staging
+npx.cmd wrangler secret put MERCADO_PAGO_WEBHOOK_SECRET --env staging
 ```
 
 ### Passo 6 — Publicar SOMENTE em Homologação (`staging`)
 ```powershell
-npx wrangler deploy --env staging
+npx.cmd wrangler deploy --env staging
 ```
 Depois verifique o diagnóstico seguro:
 ```powershell
-curl https://ilha-dos-sonhos-api-staging.<seu-subdominio>.workers.dev/health
+curl.exe https://ilha-dos-sonhos-api-staging.<seu-subdominio>.workers.dev/health
 ```
 
 ---

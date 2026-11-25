@@ -5,6 +5,7 @@
 
 import { APPROVED_AD_RULES, APPROVED_PACKS } from './config/commercial.js';
 import { createRateLimiter } from './modules/security.js';
+import { isResendConfigured } from './modules/resendEmail.js';
 import {
   handleIdentityLinkRequest,
   handleIdentityRecoverRequest,
@@ -75,6 +76,7 @@ export default {
           googlePlayBilling: env?.GOOGLE_PLAY_BILLING_ENABLED === 'true',
           webPayments: env?.WEB_PAYMENTS_ENABLED === 'true',
           admobSsv: env?.ADMOB_SSV_ENABLED === 'true',
+          emailOtpResend: isResendConfigured(env).ready,
         },
       });
     }

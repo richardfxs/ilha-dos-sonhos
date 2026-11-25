@@ -18,6 +18,7 @@ import {
   signSessionToken,
   verifySessionToken,
 } from './security.js';
+import { createResendSender, isResendConfigured } from './resendEmail.js';
 
 export const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OTP_MAX_ATTEMPTS = 5;
@@ -48,7 +49,7 @@ function generateSixDigitOtp() {
  * Requests a single-use 6-digit Email OTP challenge.
  * Requires an approved email sender adapter (`sendEmailFn` or configured provider) — fails closed otherwise.
  */
-export async function handleOtpRequest(request, env, jsonResponse, { sendEmailFn = null, nowMs = Date.now() } = {}) {
+export async function handleOtpRequest(request, env, jsonResponse, { sendEmailFn = null, fetchFn = fetch, nowMs = Date.now() } = {}) {
   if (!env?.DB || !env?.SESSION_SIGNING_SECRET) {
     return jsonResponse({
       ok: false,
@@ -57,12 +58,13 @@ export async function handleOtpRequest(request, env, jsonResponse, { sendEmailFn
     }, 503);
   }
 
-  const emailDeliveryFn = sendEmailFn || env?.sendTransactionalEmail;
+  const emailDeliveryFn = sendEmailFn || env?.sendTransactionalEmail || createResendSender(env, { fetchFn });
   if (typeof emailDeliveryFn !== 'function') {
+    const resendCheck = isResendConfigured(env);
     return jsonResponse({
       ok: false,
-      code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
-      message: 'Provedor de envio de e-mail OTP ainda não escolhido ou configurado pelo proprietário.',
+      code: resendCheck.reason || 'EMAIL_PROVIDER_NOT_CONFIGURED',
+      message: 'Provedor de e-mail OTP (Resend) ainda não configurado ou domínio remetente não verificado.',
     }, 503);
   }
 

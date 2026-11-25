@@ -31,6 +31,11 @@ import {
   handleSlotLink,
 } from '../backend/src/modules/identity.js';
 import {
+  RESEND_API_URL,
+  isResendConfigured,
+  createResendSender,
+} from '../backend/src/modules/resendEmail.js';
+import {
   signSessionToken,
   verifySessionToken,
   verifyHmacSha256Signature,
@@ -897,7 +902,7 @@ await test('[LOCAL TEST] Email OTP fails closed without provider, enforces singl
     jsonResp,
   );
   assert.equal(noProv.status, 503);
-  assert.equal((await noProv.json()).code, 'EMAIL_PROVIDER_NOT_CONFIGURED');
+  assert.equal((await noProv.json()).code, 'RESEND_API_KEY_MISSING');
 
   // 2. Request OTP with local test delivery stub -> verify single-use -> link slot (no local money migration!)
   let deliveredOtp = '';
@@ -1065,4 +1070,65 @@ await test('[LOCAL TEST] Email OTP fails closed without provider, enforces singl
   assert.equal(afterRev.status, 401);
 });
 
-console.log(`\nAll ${passed} security, concurrency, Mercado Pago & Email OTP tests PASSED!`);
+await test('[LOCAL TEST] Resend OTP adapter enforces domain verification, sends official HTTPS payload in Portuguese & fails safely on HTTP error', async () => {
+  // Missing domain verification -> MUST stay disabled!
+  assert.equal(isResendConfigured({ RESEND_API_KEY: 're_test_local', RESEND_FROM_EMAIL: 'no-reply@example.com', RESEND_DOMAIN_VERIFIED: 'false' }).ready, false);
+  assert.equal(createResendSender({ RESEND_API_KEY: 're_test_local', RESEND_FROM_EMAIL: 'no-reply@example.com', RESEND_DOMAIN_VERIFIED: 'false' }), null);
+
+  // Configured + verified -> calls official Resend API with Portuguese OTP & 10-min expiry
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedPayload = null;
+  const db = createMockD1();
+  const sessSecret = 'local-resend-session-secret-123456';
+  const env = {
+    DB: db,
+    SESSION_SIGNING_SECRET: sessSecret,
+    RESEND_API_KEY: 're_local_stub_key',
+    RESEND_FROM_EMAIL: 'no-reply@example.com',
+    RESEND_DOMAIN_VERIFIED: 'true',
+    DISABLE_RATE_LIMIT: 'true',
+  };
+
+  const okRes = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'teste@example.com', channel: 'web_game' }),
+    }),
+    env,
+    jsonResp,
+    {
+      fetchFn: async (url, opts) => {
+        capturedUrl = url;
+        capturedAuth = opts.headers.authorization;
+        capturedPayload = JSON.parse(opts.body);
+        return jsonResp({ id: 'email_local_123' }, 200);
+      },
+    },
+  );
+  assert.equal(okRes.status, 200);
+  assert.equal(capturedUrl, RESEND_API_URL);
+  assert.equal(capturedAuth, 'Bearer re_local_stub_key');
+  assert.equal(capturedPayload.from, 'no-reply@example.com');
+  assert.deepEqual(capturedPayload.to, ['teste@example.com']);
+  assert.match(capturedPayload.text, /10 minutos/);
+  assert.match(capturedPayload.text, /\b\d{6}\b/);
+
+  // Resend API outage (429 / 500) -> returns 502 EMAIL_DELIVERY_FAILED and creates ZERO sessions!
+  const failRes = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'teste2@example.com', channel: 'web_game' }),
+    }),
+    env,
+    jsonResp,
+    { fetchFn: async () => jsonResp({ message: 'rate limit' }, 429) },
+  );
+  assert.equal(failRes.status, 502);
+  assert.equal((await failRes.json()).code, 'EMAIL_DELIVERY_FAILED');
+  assert.equal(db._playerSessions.size, 0);
+});
+
+console.log(`\nAll ${passed} security, concurrency, Mercado Pago & Resend Email OTP tests PASSED!`);
