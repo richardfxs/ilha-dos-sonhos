@@ -1,8 +1,8 @@
 {
   "current": {
-    "version": "1.1.1",
+    "version": "1.1.2",
     "date": "25 de novembro de 2026",
-    "title": "Correção de Inicialização e Estabilidade",
-    "summary": "Corrigida a ordem de inicialização da câmera e das configurações gráficas na abertura do jogo (Web e Android), com recuperação segura de preferências, mantendo os novos HUDs mobile, presets até Ultra, atualizador nativo e novo ícone."
+    "title": "HUD Mobile Ultra-Compacto",
+    "summary": "Redução expressiva (35% a 40%) de todos os elementos do HUD no celular em modo paisagem — barra superior em linha única, navegação inferior compacta, botões laterais e painéis refinados, deixando muito mais tela livre para o parque e preservando 100% o desktop."
   }
 }
