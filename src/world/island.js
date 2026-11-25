@@ -501,9 +501,9 @@ export function createTropicalWorld(scene, renderer) {
   terrainMesh.castShadow = true;
   worldGroup.add(terrainMesh);
 
-  // 4. Expanded Archipelago Ocean Shader (exact depthmap across all 10 islands!)
+  // 4. Expanded Archipelago Ocean Shader (optimized 112x112 grid: -67% vertex load with identical per-pixel wave detail!)
   const heightTex = buildHeightmapTexture();
-  const oceanGeo = new THREE.PlaneGeometry(620, 620, 196, 196);
+  const oceanGeo = new THREE.PlaneGeometry(620, 620, 112, 112);
   oceanGeo.rotateX(-Math.PI / 2);
 
   const waterMat = new THREE.MeshStandardMaterial({
@@ -564,9 +564,9 @@ export function createTropicalWorld(scene, renderer) {
       float terrainH = mix(-2.6, encodedH * 5.6 - 2.6, inBounds);
       float depth = max(uWaterLevel - terrainH, 0.0);
 
-      vec3 aquaShallow = mix(vec3(0.06, 0.22, 0.34), vec3(0.30, 0.90, 0.87), uDayFactor);
-      vec3 turquoiseMid = mix(vec3(0.02, 0.12, 0.24), vec3(0.05, 0.58, 0.71), uDayFactor);
-      vec3 deepOcean = mix(vec3(0.008, 0.04, 0.12), vec3(0.018, 0.22, 0.41), uDayFactor);
+      vec3 aquaShallow = mix(vec3(0.05, 0.21, 0.34), vec3(0.28, 0.92, 0.88), uDayFactor);
+      vec3 turquoiseMid = mix(vec3(0.018, 0.11, 0.23), vec3(0.04, 0.56, 0.72), uDayFactor);
+      vec3 deepOcean = mix(vec3(0.006, 0.035, 0.11), vec3(0.015, 0.20, 0.42), uDayFactor);
 
       float tMid = smoothstep(0.08, 1.05, depth);
       float tDeep = smoothstep(0.95, 2.35, depth);

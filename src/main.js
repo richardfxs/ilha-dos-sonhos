@@ -81,11 +81,14 @@ function buildTropicalEnvMap() {
         varying vec3 vPos;
         void main() {
           vec3 d = normalize(vPos);
-          vec3 sky = mix(vec3(0.75, 0.94, 0.96), vec3(0.18, 0.56, 0.86), smoothstep(0.0, 0.7, max(d.y, 0.0)));
-          vec3 ground = mix(vec3(0.75, 0.94, 0.96), vec3(0.16, 0.44, 0.34), smoothstep(0.0, 0.6, max(-d.y, 0.0)));
+          vec3 sky = mix(vec3(0.84, 0.95, 0.97), vec3(0.15, 0.52, 0.86), smoothstep(0.0, 0.68, max(d.y, 0.0)));
+          vec3 ground = mix(vec3(0.76, 0.92, 0.94), vec3(0.14, 0.42, 0.34), smoothstep(0.0, 0.58, max(-d.y, 0.0)));
           vec3 col = d.y >= 0.0 ? sky : ground;
-          float sunDisc = pow(max(dot(d, normalize(vec3(-0.38, 0.78, 0.48))), 0.0), 48.0);
-          col += vec3(1.4, 1.32, 1.05) * sunDisc;
+          float horizonGlow = exp(-abs(d.y) * 9.0) * 0.14;
+          col += vec3(1.0, 0.93, 0.78) * horizonGlow;
+          float sunDot = max(dot(d, normalize(vec3(-0.38, 0.78, 0.48))), 0.0);
+          float sunDisc = pow(sunDot, 56.0) + pow(sunDot, 10.0) * 0.18;
+          col += vec3(1.38, 1.30, 1.04) * sunDisc;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -114,7 +117,8 @@ sun.shadow.camera.left = -78;
 sun.shadow.camera.right = 78;
 sun.shadow.camera.top = 78;
 sun.shadow.camera.bottom = -78;
-sun.shadow.bias = -0.00045;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.032;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -133,8 +137,11 @@ function showBootErrorFallback(err) {
   box.querySelector('#bootReloadBtn')?.addEventListener('click', () => window.location.reload());
 }
 
-function applyGraphicsSettings(settings) {
+let adaptiveDprFactor = 1.0;
+
+function applyGraphicsSettings(settings, { preserveAdaptive = false } = {}) {
   try {
+    if (!preserveAdaptive) adaptiveDprFactor = 1.0;
     currentSettings = { ...currentSettings, ...(settings && typeof settings === 'object' ? settings : {}) };
     const q = ['low', 'medium', 'high', 'ultra'].includes(currentSettings.quality)
       ? currentSettings.quality
@@ -143,30 +150,40 @@ function applyGraphicsSettings(settings) {
 
     const maxTexSize = renderer.capabilities?.maxTextureSize || 2048;
     const presets = {
-      low: { maxDpr: 1.0, shadows: false, shadowSize: 1024, fogNear: 115, fogFar: 280, camFar: 460, oceanFill: 0.38, exposure: 1.08 },
-      medium: { maxDpr: 1.35, shadows: true, shadowSize: 1024, fogNear: 145, fogFar: 350, camFar: 560, oceanFill: 0.5, exposure: 1.12 },
-      high: { maxDpr: isMobile ? 1.65 : 1.85, shadows: true, shadowSize: Math.min(2048, maxTexSize), fogNear: 175, fogFar: 430, camFar: 680, oceanFill: 0.62, exposure: 1.15 },
-      ultra: { maxDpr: Math.min(devicePixelRatio || 1, 2.0), shadows: true, shadowSize: Math.min(isMobile ? 2048 : 4096, maxTexSize), fogNear: 210, fogFar: 520, camFar: 820, oceanFill: 0.72, exposure: 1.18 },
+      low: { maxDpr: 1.0, shadows: false, shadowSize: 1024, shadowSpan: 60, fogNear: 120, fogFar: 295, camFar: 480, oceanFill: 0.42, envInt: 0.66, exposure: 1.09 },
+      medium: { maxDpr: 1.35, shadows: true, shadowSize: 1024, shadowSpan: 62, fogNear: 150, fogFar: 365, camFar: 580, oceanFill: 0.54, envInt: 0.78, exposure: 1.12 },
+      high: { maxDpr: isMobile ? 1.65 : 1.85, shadows: true, shadowSize: Math.min(2048, maxTexSize), shadowSpan: 72, fogNear: 185, fogFar: 450, camFar: 700, oceanFill: 0.64, envInt: 0.90, exposure: 1.15 },
+      ultra: { maxDpr: Math.min(devicePixelRatio || 1, 2.0), shadows: true, shadowSize: Math.min(isMobile ? 2048 : 4096, maxTexSize), shadowSpan: 84, fogNear: 220, fogFar: 540, camFar: 840, oceanFill: 0.72, envInt: 1.02, exposure: 1.18 },
     };
     const cfg = presets[q];
     const parsedScale = Number(currentSettings.resolutionScale);
     const resScale = Number.isFinite(parsedScale) && parsedScale >= 0.5 && parsedScale <= 1.25 ? parsedScale : 1.0;
     currentSettings.resolutionScale = resScale;
-    const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio || 1, cfg.maxDpr) * resScale);
+    const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio || 1, cfg.maxDpr) * resScale * adaptiveDprFactor);
 
     renderer.setPixelRatio(effectiveDpr);
     renderer.setSize(innerWidth, innerHeight);
     renderer.toneMappingExposure = cfg.exposure;
+    scene.environmentIntensity = cfg.envInt;
 
     renderer.shadowMap.enabled = cfg.shadows;
     sun.castShadow = cfg.shadows;
-    if (cfg.shadows && (sun.shadow.mapSize.width !== cfg.shadowSize || sun.shadow.mapSize.height !== cfg.shadowSize)) {
-      if (sun.shadow.map) {
-        sun.shadow.map.dispose();
-        sun.shadow.map = null;
+    if (cfg.shadows) {
+      if (sun.shadow.camera.right !== cfg.shadowSpan) {
+        sun.shadow.camera.left = -cfg.shadowSpan;
+        sun.shadow.camera.right = cfg.shadowSpan;
+        sun.shadow.camera.top = cfg.shadowSpan;
+        sun.shadow.camera.bottom = -cfg.shadowSpan;
+        sun.shadow.camera.updateProjectionMatrix();
       }
-      sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
-      sun.shadow.needsUpdate = true;
+      if (sun.shadow.mapSize.width !== cfg.shadowSize || sun.shadow.mapSize.height !== cfg.shadowSize) {
+        if (sun.shadow.map) {
+          sun.shadow.map.dispose();
+          sun.shadow.map = null;
+        }
+        sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+        sun.shadow.needsUpdate = true;
+      }
     }
 
     oceanFill.intensity = cfg.oceanFill;
@@ -1957,13 +1974,26 @@ addEventListener('keydown', (e) => {
   }
 });
 
+let cachedViewportW = innerWidth;
+let cachedViewportH = innerHeight;
+
 addEventListener('resize', () => {
-  applyGraphicsSettings(currentSettings);
-  camera.aspect = innerWidth / innerHeight;
+  cachedViewportW = innerWidth;
+  cachedViewportH = innerHeight;
+  applyGraphicsSettings(currentSettings, { preserveAdaptive: true });
+  camera.aspect = cachedViewportW / cachedViewportH;
   camera.updateProjectionMatrix();
 });
 
-// 14. MAIN SIMULATION & RENDER LOOP
+// 14. MAIN SIMULATION & RENDER LOOP (zero per-frame DOM queries/reflows, dirty-checked HUD & adaptive DPR)
+const ALL_ISLAND_IDS_SET = new Set(ISLANDS.map((i) => i.id));
+const clockTimeEl = document.querySelector('#clockTime');
+const clockPeriodEl = document.querySelector('#clockPeriod');
+let lastClockTimeStr = '';
+let lastClockPeriodStr = '';
+let lastBridgeNight = -1;
+let lockPinTimer = 0;
+
 let lastTime = 0;
 let econTimer = 0;
 let visualSyncTimer = 0;
@@ -1972,11 +2002,17 @@ let lastObservedDay = dayNight.getDayCount();
 let lastSyncedNight = -1;
 const lastSyncedRegionWeight = Object.fromEntries(ISLANDS.map((i) => [i.id, -1]));
 
+// Non-intrusive adaptive resolution guard (only adjusts internal DPR on sustained low FPS, never overwrites user preset!)
+let emaFrameMs = 16.6;
+let lowFpsAccum = 0;
+let highFpsAccum = 0;
+
 function animate(now) {
   requestAnimationFrame(animate);
   if (appPausedInBackground) return;
   const time = now * 0.001;
-  const dt = lastTime ? Math.min((now - lastTime) * 0.001, 0.05) : 0.016;
+  const rawDtMs = lastTime ? Math.min(now - lastTime, 80) : 16.6;
+  const dt = Math.min(rawDtMs * 0.001, 0.05);
   lastTime = now;
 
   // ---- INTRO & MAIN MENU SHOWCASE MODE (lightweight, zero admin/NPC overhead!) ----
@@ -1984,13 +2020,35 @@ function animate(now) {
     introMenu.updateCamera(dt);
     camera.updateMatrixWorld();
     dayNight.setHour(17.55);
-    dayNight.update(0, new Set(ISLANDS.map((i) => i.id)), camera.position, currentSettings.quality);
+    dayNight.update(0, ALL_ISLAND_IDS_SET, camera.position, currentSettings.quality);
     world.update(time, dt);
-    // Subtle living attractions & ambient ocean/boats without running NPCs or admin simulation
-    animManager.update(time, () => true);
+    animManager.update(time, () => true, camera.position.x, camera.position.z);
     if (vegetationSystem) vegetationSystem.update(time, 55);
     renderer.render(scene, camera);
     return;
+  }
+
+  // ---- ADAPTIVE DYNAMIC RESOLUTION GUARD (smooth, preserves chosen quality tier) ----
+  emaFrameMs = emaFrameMs * 0.92 + rawDtMs * 0.08;
+  if (emaFrameMs > 36) {
+    lowFpsAccum += dt;
+    highFpsAccum = 0;
+    if (lowFpsAccum >= 2.5 && adaptiveDprFactor > 0.78) {
+      adaptiveDprFactor = Math.max(0.78, Number((adaptiveDprFactor - 0.11).toFixed(2)));
+      lowFpsAccum = 0;
+      applyGraphicsSettings(currentSettings, { preserveAdaptive: true });
+    }
+  } else if (emaFrameMs < 22 && adaptiveDprFactor < 1.0) {
+    highFpsAccum += dt;
+    lowFpsAccum = 0;
+    if (highFpsAccum >= 4.0) {
+      adaptiveDprFactor = Math.min(1.0, Number((adaptiveDprFactor + 0.11).toFixed(2)));
+      highFpsAccum = 0;
+      applyGraphicsSettings(currentSettings, { preserveAdaptive: true });
+    }
+  } else {
+    lowFpsAccum = Math.max(0, lowFpsAccum - dt * 0.5);
+    highFpsAccum = Math.max(0, highFpsAccum - dt * 0.5);
   }
 
   // ---- ACTIVE GAMEPLAY MODE ----
@@ -2007,7 +2065,7 @@ function animate(now) {
   sun.target.updateMatrixWorld();
 
   world.update(time, dt);
-  animManager.update(time, isRegionUnlocked);
+  animManager.update(time, isRegionUnlocked, camState.target.x, camState.target.z);
   crowd.update(dt, time);
   if (vegetationSystem) vegetationSystem.update(time, camState.distance);
 
@@ -2037,22 +2095,35 @@ function animate(now) {
     for (const m of bridges) applyModelVisualState(m, 1, nf);
   }
 
-  // Update 3D-projected balloons, thief NPC, Grand Ships, bridges, festivals & locked island pins
-  const cw = canvas.clientWidth || innerWidth;
-  const ch = canvas.clientHeight || innerHeight;
-  eventManager.update(dt, time, camera, cw, ch);
-  thiefSystem.update(dt, time, camera, cw, ch);
+  // Update 3D-projected balloons, thief NPC, Grand Ships, dirty-checked bridges & throttled lock pins
+  eventManager.update(dt, time, camera, cachedViewportW, cachedViewportH);
+  thiefSystem.update(dt, time, camera, cachedViewportW, cachedViewportH);
   shipVoyage.update(dt, time, nf);
   centralLiner.update(dt, time, nf);
-  reconstructedBridges.updateNight(nf);
+  if (Math.abs(nf - lastBridgeNight) >= 0.008) {
+    lastBridgeNight = nf;
+    reconstructedBridges.updateNight(nf);
+  }
   festivalSystem.update(dt);
-  updateIslandLockPins();
+  lockPinTimer += dt;
+  if (lockPinTimer >= 0.065) {
+    lockPinTimer = 0;
+    updateIslandLockPins();
+  }
 
-  // Update Clock HUD
-  document.querySelector('#clockTime').textContent = dayNight.formatClock();
+  // Dirty-checked Clock HUD (zero unnecessary DOM writes per frame!)
+  const nextClockStr = dayNight.formatClock();
+  if (nextClockStr !== lastClockTimeStr && clockTimeEl) {
+    lastClockTimeStr = nextClockStr;
+    clockTimeEl.textContent = nextClockStr;
+  }
   const pInfo = dayNight.getPeriodInfo();
   const curDay = dayNight.getDayCount();
-  document.querySelector('#clockPeriod').textContent = `${pInfo.label} • Dia ${curDay}`;
+  const nextPeriodStr = `${pInfo.label} • Dia ${curDay}`;
+  if (nextPeriodStr !== lastClockPeriodStr && clockPeriodEl) {
+    lastClockPeriodStr = nextPeriodStr;
+    clockPeriodEl.textContent = nextPeriodStr;
+  }
 
   if (curDay > lastObservedDay) {
     lastObservedDay = curDay;

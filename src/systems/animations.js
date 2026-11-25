@@ -118,10 +118,21 @@ export function createAnimationManager() {
     return entry;
   }
 
-  function update(time, isRegionUnlocked = null) {
-    for (const e of animatedEntries) {
+  let animFrame = 0;
+
+  function update(time, isRegionUnlocked = null, camX = null, camZ = null) {
+    animFrame++;
+    const hasCam = typeof camX === 'number' && typeof camZ === 'number';
+    for (let idx = 0; idx < animatedEntries.length; idx++) {
+      const e = animatedEntries[idx];
       if (e.paused) continue;
       if (e.regionId && isRegionUnlocked && !isRegionUnlocked(e.regionId)) continue;
+      // Distance-based LOD update cadence: distant attractions update at 30 Hz instead of 60 Hz
+      if (hasCam && e.root && ((animFrame + idx) & 1) === 1) {
+        const dx = e.root.position.x - camX;
+        const dz = e.root.position.z - camZ;
+        if (dx * dx + dz * dz > 18225) continue;
+      }
       const t = time + e.phase;
 
       if (e.type === 'ferris' && e.rotor) {
