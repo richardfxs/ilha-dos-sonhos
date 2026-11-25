@@ -759,7 +759,9 @@ await test('[LOCAL TEST] Orders API full lifecycle: POST /v1/orders -> action_re
   assert.equal(capturedBody.type, 'online');
   assert.equal(capturedBody.processing_mode, 'manual');
   assert.equal(capturedBody.total_amount, '11.90');
-  assert.equal(capturedBody.items[0].currency_id, 'BRL');
+  assert.equal(capturedBody.items[0].unit_price, '11.90');
+  assert.equal(capturedBody.items[0].external_code, 'web_coins_mare_35000');
+  assert.equal(capturedBody.config.online.auto_return, 'approved');
   assert.equal(ordJson.coinsExpected, 35000);
   assert.equal(ordJson.mpOrderId, 'ORD01TESTMARE35K');
   const externalRef = ordJson.orderId;

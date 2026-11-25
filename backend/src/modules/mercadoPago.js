@@ -194,7 +194,6 @@ export async function createMercadoPagoOrder(request, env, jsonResponse, { fetch
   }
 
   const totalAmountStr = (pack.priceBrlCents / 100).toFixed(2);
-  const unitPriceNum = Number(totalAmountStr);
 
   // Official Mercado Pago Orders API payload for Checkout Pro (online + manual processing_mode)
   const orderPayload = {
@@ -205,18 +204,20 @@ export async function createMercadoPagoOrder(request, env, jsonResponse, { fetch
     description: `Ilha dos Sonhos — Pacote ${pack.name} (${pack.coins.toLocaleString('pt-BR')} moedas)`,
     items: [
       {
-        id: pack.skuWeb,
         title: `Ilha dos Sonhos — Pacote ${pack.name}`,
         description: `Crédito único de ${pack.coins.toLocaleString('pt-BR')} moedas (R$)`,
         quantity: 1,
-        unit_price: unitPriceNum,
-        currency_id: 'BRL',
+        unit_price: totalAmountStr,
+        external_code: pack.skuWeb,
       },
     ],
-    back_urls: {
-      success: 'https://ilhadossonhos.online/jogar/?checkout=return',
-      pending: 'https://ilhadossonhos.online/jogar/?checkout=pending',
-      failure: 'https://ilhadossonhos.online/jogar/?checkout=failure',
+    config: {
+      online: {
+        success_url: 'https://ilhadossonhos.online/jogar/?checkout=return',
+        pending_url: 'https://ilhadossonhos.online/jogar/?checkout=pending',
+        failure_url: 'https://ilhadossonhos.online/jogar/?checkout=failure',
+        auto_return: 'approved',
+      },
     },
   };
 
@@ -237,7 +238,22 @@ export async function createMercadoPagoOrder(request, env, jsonResponse, { fetch
   }
 
   if (!mpRes.ok) {
-    return jsonResponse({ ok: false, code: 'MERCADO_PAGO_ORDER_ERROR', message: 'Não foi possível criar a Order no Mercado Pago.' }, 502);
+    let mpDetail = null;
+    if (env.ENVIRONMENT === 'staging') {
+      const errJson = await mpRes.json().catch(() => null);
+      mpDetail = {
+        httpStatus: mpRes.status,
+        errors: Array.isArray(errJson?.errors)
+          ? errJson.errors.slice(0, 3).map((e) => ({ code: e.code, message: e.message }))
+          : errJson?.message || null,
+      };
+    }
+    return jsonResponse({
+      ok: false,
+      code: 'MERCADO_PAGO_ORDER_ERROR',
+      message: 'Não foi possível criar a Order no Mercado Pago.',
+      ...(mpDetail ? { stagingDetail: mpDetail } : {}),
+    }, 502);
   }
 
   const mpOrder = await mpRes.json();
@@ -384,7 +400,7 @@ export async function processMercadoPagoOrderWebhook(request, env, jsonResponse,
 
   // Validate exact pack SKU if items are present on the Order
   const pack = APPROVED_PACKS[order.pack_id];
-  const itemSku = mpOrder?.items?.[0]?.id;
+  const itemSku = mpOrder?.items?.[0]?.external_code || mpOrder?.items?.[0]?.id;
   if (itemSku && pack && itemSku !== pack.skuWeb) {
     return jsonResponse({ ok: false, code: 'PACK_SKU_MISMATCH' }, 422);
   }
