@@ -584,9 +584,43 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .setting-row b { display: block; font-size: 12px; }
 .setting-row small { display: block; font-size: 9.5px; color: var(--muted); }
 .setting-row input[type="range"] { width: 130px; accent-color: var(--gold); }
+.seg-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(4, 16, 30, 0.72);
+  border: 1px solid rgba(152, 228, 255, 0.18);
+}
+.seg-group button {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-height: 30px;
+  background: transparent;
+  color: rgba(215, 236, 250, 0.85);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.seg-group button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+.seg-group button.active {
+  background: linear-gradient(135deg, #2bd8cc, #189eb8);
+  border-color: rgba(188, 255, 244, 0.5);
+  color: #041d2a;
+  box-shadow: 0 3px 12px rgba(43, 216, 204, 0.35);
+}
 .menu-select {
   padding: 6px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.24);
   background: #0a2a46; color: #fff; font: inherit; font-size: 11px; font-weight: 800;
+  color-scheme: dark;
 }
 .toggle-switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: 0 0 42px; }
 .toggle-switch input { opacity: 0; width: 0; height: 0; }
@@ -721,21 +755,98 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .portrait-guard { display: flex; }
 }
 
-/* Compact Landscape Mobile Layout (6" Android phones in horizontal orientation) */
-@media (max-height: 500px) and (orientation: landscape) {
-  .topbar { padding: 6px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); gap: 6px; }
-  .topbar-main { padding: 6px 10px; gap: 8px; }
+/* Compact Proportional Landscape Mobile HUD (Android phones in horizontal orientation ONLY — Desktop untouched) */
+@media (max-height: 540px) and (orientation: landscape) and (pointer: coarse), (max-height: 480px) and (orientation: landscape) {
+  .topbar {
+    padding: 4px max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+  .topbar-main {
+    padding: 4px 8px;
+    gap: 6px;
+    border-radius: 13px;
+  }
+  .brand { gap: 6px; }
+  .brand-mark { width: 24px; height: 24px; border-radius: 7px; }
+  .brand-mark svg { width: 13px; height: 13px; }
+  .brand b { font-size: 11px; letter-spacing: 0.04em; }
   .brand small { display: none; }
-  .hud-metrics { gap: 6px; }
-  .metric-card { padding: 4px 8px; }
-  .metric-card small { font-size: 9px; }
-  .region-bar { gap: 5px; }
-  .region-chip { padding: 5px 9px; font-size: 11px; }
-  .bottom-nav { bottom: max(6px, env(safe-area-inset-bottom)); padding: 4px 6px; gap: 4px; }
-  .nav-item { min-height: 40px; padding: 5px 10px; font-size: 11px; }
-  .bottom-panel { bottom: 60px; max-height: calc(100vh - 135px); }
-  .round-tool { width: 42px; height: 42px; }
-  .hud-gear-btn { width: 40px; height: 40px; }
+
+  .clock-pill { padding: 3px 7px; min-height: 30px; gap: 5px; border-radius: 10px; }
+  .clock-icon svg { width: 13px; height: 13px; }
+  .clock-pill strong { font-size: 11px; }
+  .clock-pill small { font-size: 8.5px; }
+  .clock-speed { font-size: 9.5px; padding: 1px 5px; }
+
+  .hud-metrics { gap: 4px; }
+  .metric-card { padding: 3px 7px; gap: 5px; border-radius: 9px; }
+  .metric-icon { width: 20px; height: 20px; }
+  .metric-icon svg { width: 13px; height: 13px; }
+  .metric-card small { font-size: 7.5px; letter-spacing: 0.03em; }
+  .metric-card b { font-size: 11px; }
+
+  .topbar-right { gap: 5px; }
+  .wallet { padding: 3px 8px; gap: 5px; border-radius: 10px; }
+  .wallet-icon svg { width: 14px; height: 14px; }
+  .wallet small { font-size: 7.5px; }
+  .wallet strong { font-size: 11.5px; }
+  .hud-gear-btn { width: 32px; height: 32px; border-radius: 10px; }
+  .hud-gear-btn svg { width: 16px; height: 16px; }
+
+  .region-bar { gap: 4px; padding: 0 2px; }
+  .region-chip { padding: 3px 8px; font-size: 10px; border-radius: 999px; }
+
+  .right-tools { right: max(8px, env(safe-area-inset-right)); gap: 5px; }
+  .round-tool { width: 34px; height: 34px; border-radius: 10px; }
+  .round-tool svg { width: 15px; height: 15px; }
+
+  .bottom-nav {
+    bottom: max(5px, env(safe-area-inset-bottom));
+    padding: 3px 5px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+  .nav-item {
+    min-height: 34px;
+    padding: 4px 9px;
+    gap: 4px;
+    font-size: 10px;
+    border-radius: 10px;
+  }
+  .nav-item svg { width: 14px; height: 14px; }
+
+  .bottom-panel {
+    bottom: 48px;
+    max-height: calc(100dvh - 110px);
+    padding: 10px 12px;
+    border-radius: 16px;
+  }
+  .detail-modal {
+    max-width: min(360px, calc(100vw - 24px));
+    max-height: calc(100dvh - 92px);
+    overflow-y: auto;
+    padding: 11px 13px;
+  }
+  .ingame-menu-card, .menu-sub-card {
+    max-width: min(460px, calc(100vw - 24px));
+    max-height: calc(100dvh - 20px);
+    padding: 12px 14px;
+    overflow-y: auto;
+  }
+  .setting-row { padding: 7px 9px; gap: 8px; flex-wrap: wrap; }
+  .setting-row b { font-size: 11px; }
+  .setting-row small { font-size: 9px; }
+  .seg-group button { padding: 5px 8px; min-height: 28px; font-size: 10px; }
+
+  .park-notices { top: 68px; max-width: 240px; }
+  .tutorial-card { max-width: 265px; padding: 10px 12px; font-size: 11px; }
+
+  .menu-layer { padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); }
+  .menu-stage { gap: 8px; }
+  .menu-logo { font-size: clamp(20px, 4vw, 32px); }
+  .main-menu-panel { gap: 5px; max-width: 240px; }
+  .menu-btn { padding: 7px 12px; min-height: 36px; font-size: 11.5px; }
+  .update-popup-card { width: min(290px, calc(100vw - 24px)); padding: 10px 12px; }
 }
 
 @media (max-width: 640px) {
@@ -844,16 +955,4 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   margin-bottom: 10px;
 }
 
-/* Additional Mobile Landscape Ergonomics & Touch Safety */
-@media (max-height: 500px) and (orientation: landscape) {
-  .menu-layer { padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
-  .menu-stage { gap: 10px; }
-  .menu-logo { font-size: clamp(22px, 4.2vw, 34px); }
-  .main-menu-panel { gap: 6px; max-width: 260px; }
-  .menu-btn { padding: 8px 14px; min-height: 40px; font-size: 12.5px; }
-  .menu-sub-card { max-height: calc(100vh - 24px); overflow-y: auto; }
-  .modal-card { max-height: calc(100vh - 24px); overflow-y: auto; }
-  .update-popup-card { width: min(300px, calc(100vw - 24px)); padding: 11px 13px; }
-  .clock-pill { padding: 4px 8px; min-height: 36px; }
-  .inspect-card { max-height: calc(100vh - 110px); overflow-y: auto; }
-}
+/* Portrait mobile helper */

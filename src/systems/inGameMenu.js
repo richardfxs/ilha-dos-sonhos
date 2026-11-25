@@ -98,19 +98,20 @@ export function createInGameMenuController({
           <input type="range" id="igSfxVol" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
         </div>
         <div class="setting-row">
-          <div><b>Qualidade Gráfica</b><small>Sombras e distância visual</small></div>
+          <div><b>Qualidade Gráfica</b><small>Sombras, distância, iluminação e nitidez</small></div>
           <div class="seg-group" id="igQualGroup">
-            <button type="button" class="${settings.quality === 'low' ? 'active' : ''}" data-q="low">Baixa</button>
-            <button type="button" class="${settings.quality === 'medium' ? 'active' : ''}" data-q="medium">Média</button>
-            <button type="button" class="${settings.quality === 'high' ? 'active' : ''}" data-q="high">Alta</button>
+            <button type="button" class="${settings.quality === 'low' ? 'active' : ''}" data-q="low">Baixo</button>
+            <button type="button" class="${settings.quality === 'medium' ? 'active' : ''}" data-q="medium">Médio</button>
+            <button type="button" class="${settings.quality === 'high' ? 'active' : ''}" data-q="high">Alto</button>
+            <button type="button" class="${settings.quality === 'ultra' ? 'active' : ''}" data-q="ultra">Ultra</button>
           </div>
         </div>
         <div class="setting-row">
-          <div><b>Escala de Resolução</b><small>Equilíbrio entre nitidez e fluidez</small></div>
+          <div><b>Escala de Resolução</b><small>Resolução interna de renderização 3D</small></div>
           <div class="seg-group" id="igResGroup">
-            <button type="button" class="${settings.resolutionScale === 0.7 ? 'active' : ''}" data-r="0.7">70%</button>
-            <button type="button" class="${settings.resolutionScale === 0.85 ? 'active' : ''}" data-r="0.85">85%</button>
-            <button type="button" class="${settings.resolutionScale === 1.0 ? 'active' : ''}" data-r="1">100%</button>
+            <button type="button" class="${Number(settings.resolutionScale) === 0.7 ? 'active' : ''}" data-r="0.7">70%</button>
+            <button type="button" class="${Number(settings.resolutionScale) === 0.85 ? 'active' : ''}" data-r="0.85">85%</button>
+            <button type="button" class="${Number(settings.resolutionScale) === 1.0 ? 'active' : ''}" data-r="1">100%</button>
           </div>
         </div>
         <div class="setting-row">

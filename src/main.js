@@ -124,16 +124,81 @@ scene.add(oceanFill);
 
 function applyGraphicsSettings(settings) {
   currentSettings = { ...currentSettings, ...settings };
-  const baseMaxDpr = currentSettings.quality === 'low' ? 1.0 : currentSettings.quality === 'medium' ? 1.35 : (isMobile ? 1.45 : 1.75);
-  const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio, baseMaxDpr) * (currentSettings.resolutionScale || 1));
+  const q = ['low', 'medium', 'high', 'ultra'].includes(currentSettings.quality)
+    ? currentSettings.quality
+    : 'medium';
+  currentSettings.quality = q;
+
+  const maxTexSize = renderer.capabilities?.maxTextureSize || 2048;
+  const presets = {
+    low: {
+      maxDpr: 1.0,
+      shadows: false,
+      shadowSize: 1024,
+      fogNear: 115,
+      fogFar: 280,
+      camFar: 460,
+      oceanFill: 0.38,
+      exposure: 1.08,
+    },
+    medium: {
+      maxDpr: 1.35,
+      shadows: true,
+      shadowSize: 1024,
+      fogNear: 145,
+      fogFar: 350,
+      camFar: 560,
+      oceanFill: 0.5,
+      exposure: 1.12,
+    },
+    high: {
+      maxDpr: isMobile ? 1.65 : 1.85,
+      shadows: true,
+      shadowSize: Math.min(2048, maxTexSize),
+      fogNear: 175,
+      fogFar: 430,
+      camFar: 680,
+      oceanFill: 0.62,
+      exposure: 1.15,
+    },
+    ultra: {
+      maxDpr: Math.min(devicePixelRatio || 1, 2.0),
+      shadows: true,
+      shadowSize: Math.min(isMobile ? 2048 : 4096, maxTexSize),
+      fogNear: 210,
+      fogFar: 520,
+      camFar: 820,
+      oceanFill: 0.72,
+      exposure: 1.18,
+    },
+  };
+  const cfg = presets[q];
+  const resScale = Number(currentSettings.resolutionScale) || 1.0;
+  const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio || 1, cfg.maxDpr) * resScale);
+
   renderer.setPixelRatio(effectiveDpr);
   renderer.setSize(innerWidth, innerHeight);
-  const enableShadows = currentSettings.quality !== 'low';
-  renderer.shadowMap.enabled = enableShadows;
-  sun.castShadow = enableShadows;
+  renderer.toneMappingExposure = cfg.exposure;
+
+  renderer.shadowMap.enabled = cfg.shadows;
+  sun.castShadow = cfg.shadows;
+  if (cfg.shadows && (sun.shadow.mapSize.width !== cfg.shadowSize || sun.shadow.mapSize.height !== cfg.shadowSize)) {
+    if (sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
+    sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+    sun.shadow.needsUpdate = true;
+  }
+
+  oceanFill.intensity = cfg.oceanFill;
   if (scene.fog) {
-    scene.fog.near = currentSettings.quality === 'low' ? 105 : 135;
-    scene.fog.far = currentSettings.quality === 'low' ? 260 : 320;
+    scene.fog.near = cfg.fogNear;
+    scene.fog.far = cfg.fogFar;
+  }
+  if (typeof camera !== 'undefined' && camera) {
+    camera.far = cfg.camFar;
+    camera.updateProjectionMatrix();
   }
 }
 applyGraphicsSettings(currentSettings);
@@ -676,6 +741,8 @@ function saveState() {
 function startSlotSession(slot) {
   if (!slot || !slot.data) return;
   activeSlotId = slot.id;
+  // Re-apply persisted global graphics preferences when switching/loading saves
+  applyGraphicsSettings(saveManager.loadSettings());
 
   // Cleanly reset any prior session state without reloading 3D models or duplicating agents/events/thieves
   closeAllModals();

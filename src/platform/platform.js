@@ -21,10 +21,22 @@ export function isTouchDevice() {
 }
 
 export function getPlatformDefaultQuality() {
-  if (isCapacitorAndroid() || isAndroidBrowser() || isTouchDevice()) {
-    return { quality: 'low', resolutionScale: 0.85 };
+  if (typeof window === 'undefined') return { quality: 'high', resolutionScale: 1.0 };
+  const mobile = isCapacitorAndroid() || isAndroidBrowser() || isTouchDevice();
+  if (!mobile) {
+    return { quality: 'high', resolutionScale: 1.0 };
   }
-  return { quality: 'high', resolutionScale: 1.0 };
+  const cores = Number(navigator.hardwareConcurrency) || 4;
+  const mem = Number(navigator.deviceMemory) || 0;
+  // Intelligent tiering: high-end phones get High, mid-range get Medium, entry-level get Low.
+  // Players can freely override to Baixo / Médio / Alto / Ultra in Settings.
+  if (cores >= 8 && (mem === 0 || mem >= 6)) {
+    return { quality: 'high', resolutionScale: 1.0 };
+  }
+  if (cores >= 6 || mem >= 4) {
+    return { quality: 'medium', resolutionScale: 0.85 };
+  }
+  return { quality: 'low', resolutionScale: 0.85 };
 }
 
 /**

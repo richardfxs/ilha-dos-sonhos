@@ -16,7 +16,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(NativeUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
+        NativeUpdaterPlugin.cleanupTempApks(this);
         configureEdgeToEdge();
         applyImmersiveFullscreen();
     }

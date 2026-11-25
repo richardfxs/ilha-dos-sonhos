@@ -57,7 +57,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK & Play Store AAB
         working-directory: android
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
@@ -66,14 +66,16 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease bundleRelease
           cp app/build/outputs/apk/release/app-release.apk ../ilha-dos-sonhos.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../ilha-dos-sonhos.aab
           rm -f "${ANDROID_KEYSTORE_PATH}"
 
       - name: Verify Signed Release APK (Integrity, 64 GLBs, Package, Landscape & Signature)
         run: |
           APK_FILE="ilha-dos-sonhos.apk"
-          echo "Verifying $APK_FILE ($(du -h "$APK_FILE" | cut -f1))"
+          echo "Verifying $APK_FILE ($(du -h "$APK_FILE" | cut -f1)) and ilha-dos-sonhos.aab ($(du -h ilha-dos-sonhos.aab | cut -f1))"
+          test -s ilha-dos-sonhos.aab
           GLB_COUNT=$(unzip -l "$APK_FILE" | grep -c '\.glb$')
           echo "GLB count inside APK: $GLB_COUNT"
           test "$GLB_COUNT" -eq 64
@@ -87,6 +89,11 @@ jobs:
         with:
           name: ilha-dos-sonhos-release-apk
           path: ilha-dos-sonhos.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ilha-dos-sonhos-play-aab
+          path: ilha-dos-sonhos.aab
 
       - name: Publish Signed APK to Public Distribution Repo (on tag push)
         if: startsWith(github.ref, 'refs/tags/v')

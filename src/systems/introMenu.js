@@ -314,20 +314,21 @@ export function createIntroMenuController({
           <input type="range" id="setSfxVol" min="0" max="100" value="${Math.round(settings.sfxVolume * 100)}" />
         </div>
         <div class="setting-row">
-          <div><b>Qualidade Gráfica</b><small>Sombras e detalhamento 3D</small></div>
-          <select id="setQuality" class="menu-select">
-            <option value="low" ${settings.quality === 'low' ? 'selected' : ''}>Baixa (Android leve)</option>
-            <option value="medium" ${settings.quality === 'medium' ? 'selected' : ''}>Média</option>
-            <option value="high" ${settings.quality === 'high' ? 'selected' : ''}>Alta</option>
-          </select>
+          <div><b>Qualidade Gráfica</b><small>Sombras, distância, iluminação e nitidez</small></div>
+          <div class="seg-group" id="setQualGroup">
+            <button type="button" class="${settings.quality === 'low' ? 'active' : ''}" data-q="low">Baixo</button>
+            <button type="button" class="${settings.quality === 'medium' ? 'active' : ''}" data-q="medium">Médio</button>
+            <button type="button" class="${settings.quality === 'high' ? 'active' : ''}" data-q="high">Alto</button>
+            <button type="button" class="${settings.quality === 'ultra' ? 'active' : ''}" data-q="ultra">Ultra</button>
+          </div>
         </div>
         <div class="setting-row">
-          <div><b>Resolução 3D</b><small>Escala de renderização</small></div>
-          <select id="setResolution" class="menu-select">
-            <option value="0.7" ${settings.resolutionScale === 0.7 ? 'selected' : ''}>70% (Desempenho)</option>
-            <option value="0.85" ${settings.resolutionScale === 0.85 ? 'selected' : ''}>85% (Equilibrada)</option>
-            <option value="1" ${settings.resolutionScale === 1 ? 'selected' : ''}>100% (Nativa)</option>
-          </select>
+          <div><b>Escala de Resolução</b><small>Resolução interna de renderização 3D</small></div>
+          <div class="seg-group" id="setResGroup">
+            <button type="button" class="${Number(settings.resolutionScale) === 0.7 ? 'active' : ''}" data-r="0.7">70%</button>
+            <button type="button" class="${Number(settings.resolutionScale) === 0.85 ? 'active' : ''}" data-r="0.85">85%</button>
+            <button type="button" class="${Number(settings.resolutionScale) === 1.0 ? 'active' : ''}" data-r="1">100%</button>
+          </div>
         </div>
         <div class="setting-row">
           <div><b>Tela Cheia</b><small>Alternar modo tela cheia</small></div>
@@ -388,15 +389,21 @@ export function createIntroMenuController({
       subBody.querySelector('#valSfxVol').textContent = `${e.target.value}%`;
       applyAndSave();
     });
-    subBody.querySelector('#setQuality').addEventListener('change', (e) => {
-      settings.quality = e.target.value;
-      applyAndSave();
-      audio.playClick();
+    subBody.querySelectorAll('#setQualGroup button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        settings.quality = btn.dataset.q;
+        subBody.querySelectorAll('#setQualGroup button').forEach((b) => b.classList.toggle('active', b === btn));
+        applyAndSave();
+        audio.playClick();
+      });
     });
-    subBody.querySelector('#setResolution').addEventListener('change', (e) => {
-      settings.resolutionScale = Number(e.target.value);
-      applyAndSave();
-      audio.playClick();
+    subBody.querySelectorAll('#setResGroup button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        settings.resolutionScale = Number(btn.dataset.r);
+        subBody.querySelectorAll('#setResGroup button').forEach((b) => b.classList.toggle('active', b === btn));
+        applyAndSave();
+        audio.playClick();
+      });
     });
     subBody.querySelector('#setSkipIntro').addEventListener('change', (e) => {
       settings.skipIntro = e.target.checked;
