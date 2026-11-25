@@ -1,8 +1,8 @@
 {
   "current": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "date": "25 de novembro de 2026",
-    "title": "Lançamento Oficial",
-    "summary": "Primeira versão oficial multiplataforma para Web e Android em orientação horizontal, com 10 ilhas, 64 modelos 3D, navio Estrela dos Sonhos, trilha sonora original e sistema de salvamento seguro."
+    "title": "Tela Cheia Imersiva no Android",
+    "summary": "Implementado modo tela cheia imersiva real (immersive sticky) no aplicativo Android, ocultando barra de status e navegação automaticamente durante toda a partida, preservando a orientação horizontal e seus salvamentos."
   }
 }

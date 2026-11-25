@@ -99,5 +99,6 @@ jobs:
           fi
           TAG="${GITHUB_REF#refs/tags/}"
           DIST_REPO="richardfxs/ilha-dos-sonhos-releases"
-          gh release view "$TAG" --repo "$DIST_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$DIST_REPO" --title "Ilha dos Sonhos $TAG" --notes "Lançamento oficial $TAG de Ilha dos Sonhos para Android (orientação horizontal) e Web."
+          NOTES=$(node -e "try{const d=require('./site/updates.json').current;console.log(d.title + ' — ' + d.summary);}catch{console.log('Lançamento oficial ' + process.env.TAG + ' de Ilha dos Sonhos para Android (orientação horizontal) e Web.');}")
+          gh release view "$TAG" --repo "$DIST_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$DIST_REPO" --title "Ilha dos Sonhos $TAG" --notes "$NOTES"
           gh release upload "$TAG" ilha-dos-sonhos.apk --repo "$DIST_REPO" --clobber
