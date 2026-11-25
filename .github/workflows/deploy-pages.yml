@@ -1,21 +1,13 @@
-name: Deploy Official Site & Web Game to GitHub Pages
+name: Deploy Official Site & Web Game (Public Distribution Only)
 
 on:
-  push:
-    branches: ['main']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,18 +17,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site-dist
-
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Verify Public Web Bundle (site-dist + 64 GLBs)
+        run: |
+          test -f site-dist/index.html
+          test -f site-dist/download.html
+          test -f site-dist/jogar/index.html
+          GLB_COUNT=$(find site-dist/jogar/assets/models -name '*.glb' | wc -l)
+          echo "Web GLB count: $GLB_COUNT"
+          test "$GLB_COUNT" -eq 64
+      - name: Publish Static site-dist to richardfxs/ilha-dos-sonhos-releases (gh-pages)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "::error::RELEASES_DEPLOY_TOKEN secret is required to publish static site-dist/ to richardfxs/ilha-dos-sonhos-releases without exposing source code."
+            exit 1
+          fi
+          cd site-dist
+          touch .nojekyll
+          git init -b gh-pages
+          git config user.name "Ilha dos Sonhos Release Bot"
+          git config user.email "richardfxs@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: official website & web game (static build only)"
+          git push --force "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" gh-pages

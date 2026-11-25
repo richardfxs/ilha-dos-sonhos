@@ -7,8 +7,8 @@ android {
         applicationId "com.ilhadossonhos.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 100
-        versionName "1.0.0"
+        versionCode (System.getenv("APP_VERSION_CODE")?.toInteger() ?: 100)
+        versionName (System.getenv("APP_VERSION_NAME") ?: "1.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,6 +24,7 @@ android {
             def kPass = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
             if (ksPath && file(ksPath).exists()) {
                 storeFile file(ksPath)
+                storeType "PKCS12"
                 storePassword ksPass
                 keyAlias kAlias
                 keyPassword kPass
