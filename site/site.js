@@ -1,6 +1,7 @@
 const DEFAULT_VERSION = '1.0.0';
 const APK_SAME_ORIGIN_URL = './downloads/ilha-dos-sonhos.apk';
 const META_SAME_ORIGIN_URL = './downloads/meta.json';
+const UPDATES_URL = './updates.json';
 
 function detectDevice() {
   const ua = navigator.userAgent || '';
@@ -17,18 +18,15 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
 }
 
-// 1. Version badges (updated dynamically if downloads/meta.json is present)
 function applyVersion(ver) {
   const clean = String(ver || DEFAULT_VERSION).replace(/^v/i, '').trim();
   document.querySelectorAll('[data-app-version]').forEach((el) => {
     el.textContent = `v${clean}`;
   });
-  const apkVersionEl = document.querySelector('#apkVersion');
-  if (apkVersionEl) apkVersionEl.textContent = `v${clean}`;
 }
 applyVersion(DEFAULT_VERSION);
 
-// 2. Sticky header scroll state + Mobile navigation drawer
+// 1. Minimal Floating Nav + Mobile Drawer
 const siteNav = document.querySelector('#siteNav');
 const navToggle = document.querySelector('#navToggle');
 const navLinks = document.querySelector('#navLinks');
@@ -54,91 +52,53 @@ if (navToggle && navLinks) {
   });
 }
 
-// 3. Primary JOGAR button (PRESERVED EXACTLY: Desktop -> ./jogar/, Android -> ./download.html, Others -> Guidance)
+// 2. Primary JOGAR button (PRESERVED: Desktop -> ./jogar/, Android -> ./download.html, Others -> Guidance)
 const btnPlay = document.querySelector('#btnPlayPrimary');
-const btnPlayLabel = document.querySelector('#btnPlayLabel');
 const hintEl = document.querySelector('#deviceHint');
 const device = detectDevice();
 
 if (btnPlay) {
-  if (device === 'android' && btnPlayLabel) {
-    btnPlayLabel.textContent = 'BAIXAR PARA ANDROID';
-  }
   btnPlay.addEventListener('click', () => {
     if (device === 'desktop') {
       window.location.href = './jogar/';
     } else if (device === 'android') {
       window.location.href = './download.html';
     } else if (hintEl) {
-      hintEl.textContent = 'A versão mobile oficial atual está disponível em APK para Android. No computador, você pode jogar diretamente pelo navegador!';
+      hintEl.textContent = 'A versão mobile atual está disponível em APK para Android. No computador, você pode jogar diretamente pelo navegador.';
     }
   });
 }
 
-// 4. Interactive Island Showcase Tabs
-const ISLAND_DATA = {
-  jardim: {
-    tag: 'ILHA INICIAL • BOAS-VINDAS',
-    title: 'Ilhota Jardim',
-    desc: 'O ponto de partida acolhedor do seu arquipélago, com atrações clássicas, jardins tropicais e os primeiros visitantes descobrindo o parque.',
-    highlights: ['Xícaras Tropicais', 'Carrossel Encantado', 'Praça Central'],
-  },
-  central: {
-    tag: 'TERMINAL MARÍTIMO • CONEXÃO',
-    title: 'Ilha Central',
-    desc: 'O grande coração logístico do arquipélago, abrigando o porto principal do navio Estrela dos Sonhos, pontes panorâmicas e comércio movimentado.',
-    highlights: ['Porto Estrela dos Sonhos', 'Gastronomia', 'Conexão entre Ilhas'],
-  },
-  luzes: {
-    tag: 'ESPETÁCULO NOTURNO • FESTIVAIS',
-    title: 'Ilha das Luzes',
-    desc: 'Brilha intensamente ao anoitecer com atrações iluminadas, eventos festivos e vista deslumbrante para o oceano estrelado.',
-    highlights: ['Roda-Gigante Iluminada', 'Festivais Noturnos', 'Lagoa Turquesa'],
-  },
-  vulcanica: {
-    tag: 'ADRENALINA • AVENTURA',
-    title: 'Ilha Vulcânica',
-    desc: 'Terreno dramático com atrações radicais de alta procura, recompensando gestores preparados com grande fluxo de visitantes.',
-    highlights: ['Montanha-Russa Radical', 'Torre de Queda', 'Mirante Vulcânico'],
-  },
-  horizonte: {
-    tag: 'EXPANSÃO FINAL • CINCO ESTRELAS',
-    title: 'Ilha do Horizonte',
-    desc: 'O destino definitivo para arquipélagos consolidados, combinando experiências exclusivas, visitantes VIP e paisagens paradisíacas.',
-    highlights: ['Atrações Exclusivas', 'Visitantes VIP', 'Prestígio Máximo'],
-  },
-};
-
-const tabButtons = document.querySelectorAll('.island-tab[data-island]');
-if (tabButtons.length > 0) {
-  const tagEl = document.querySelector('#islandDetailTag');
-  const titleEl = document.querySelector('#islandDetailTitle');
-  const descEl = document.querySelector('#islandDetailDesc');
-  const listEl = document.querySelector('#islandDetailHighlights');
-
-  tabButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.getAttribute('data-island');
-      const info = ISLAND_DATA[key];
-      if (!info) return;
-      tabButtons.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
-      if (tagEl) tagEl.textContent = info.tag;
-      if (titleEl) titleEl.textContent = info.title;
-      if (descEl) descEl.textContent = info.desc;
-      if (listEl) {
-        listEl.innerHTML = info.highlights.map((item) => `<li>${item}</li>`).join('');
-      }
-    });
-  });
+// 3. Hydrate compact Updates card from updates.json (easy to maintain in future releases)
+async function hydrateUpdates() {
+  const titleEl = document.querySelector('#updateTitle');
+  const dateEl = document.querySelector('#updateDate');
+  const summaryEl = document.querySelector('#updateSummary');
+  if (!titleEl && !summaryEl) return;
+  try {
+    const res = await fetch(UPDATES_URL, { cache: 'no-cache' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const cur = data?.current;
+    if (!cur) return;
+    if (cur.version) applyVersion(cur.version);
+    if (cur.date && dateEl) dateEl.textContent = cur.date;
+    if (cur.title && titleEl) titleEl.textContent = cur.title;
+    if (cur.summary && summaryEl) summaryEl.textContent = cur.summary;
+  } catch {}
 }
+hydrateUpdates();
 
-// 5. Same-origin Direct APK Availability & Metadata Check (ZERO GitHub URLs)
-const btnDownloadApk = document.querySelector('#btnDownloadApk');
-const apkSizeEl = document.querySelector('#apkSize');
-const apkStatusEl = document.querySelector('#apkStatus');
-
+// 4. Verify Same-Origin Direct APK on both Home (#btnDirectApk) and Download Page (#btnDownloadApk)
 async function verifyDirectApk() {
-  if (!btnDownloadApk) return;
+  const apkButtons = [
+    document.querySelector('#btnDirectApk'),
+    document.querySelector('#btnDownloadApk'),
+  ].filter(Boolean);
+  if (apkButtons.length === 0) return;
+
+  const apkSizeEl = document.querySelector('#apkSize');
+  const apkStatusEl = document.querySelector('#apkStatus');
 
   let version = DEFAULT_VERSION;
   let sizeBytes = 0;
@@ -159,32 +119,41 @@ async function verifyDirectApk() {
     if (!headRes.ok) throw new Error(`HTTP ${headRes.status}`);
 
     const headerLen = Number(headRes.headers.get('content-length')) || 0;
-    const finalSize = headerLen > 0 ? headerLen : sizeBytes;
-    const formattedSize = formatSize(finalSize);
+    const formattedSize = formatSize(headerLen > 0 ? headerLen : sizeBytes);
+
+    apkButtons.forEach((btn) => {
+      btn.setAttribute('href', APK_SAME_ORIGIN_URL);
+      btn.setAttribute('download', 'ilha-dos-sonhos.apk');
+      btn.removeAttribute('aria-disabled');
+    });
 
     if (apkSizeEl) apkSizeEl.textContent = formattedSize || 'Disponível';
     if (apkStatusEl) {
       apkStatusEl.classList.remove('warn');
+      apkStatusEl.classList.add('ok');
       apkStatusEl.textContent = formattedSize
         ? `Arquivo oficial verificado (${formattedSize}) pronto para download direto.`
         : 'Arquivo oficial verificado e pronto para download direto.';
     }
-    btnDownloadApk.setAttribute('href', APK_SAME_ORIGIN_URL);
-    btnDownloadApk.setAttribute('download', 'ilha-dos-sonhos.apk');
-    btnDownloadApk.removeAttribute('aria-disabled');
   } catch {
-    btnDownloadApk.setAttribute('aria-disabled', 'true');
-    btnDownloadApk.removeAttribute('href');
+    apkButtons.forEach((btn) => {
+      btn.setAttribute('aria-disabled', 'true');
+      btn.removeAttribute('href');
+    });
     if (apkSizeEl) apkSizeEl.textContent = 'Indisponível';
     if (apkStatusEl) {
+      apkStatusEl.classList.remove('ok');
       apkStatusEl.classList.add('warn');
-      apkStatusEl.textContent = 'O arquivo APK está temporariamente indisponível para download. Tente novamente em alguns instantes ou jogue pelo navegador no computador.';
+      apkStatusEl.textContent = 'O arquivo APK está temporariamente indisponível. Tente novamente em instantes ou jogue pelo navegador no computador.';
+    }
+    if (hintEl && !apkStatusEl) {
+      hintEl.textContent = 'O download do APK está temporariamente indisponível no momento.';
     }
   }
 }
 verifyDirectApk();
 
-// 6. Scroll Reveal Animations (with prefers-reduced-motion respect)
+// 5. Smooth Reveal + Subtle Hero Parallax + Crimson/Gold Ambient Embers (prefers-reduced-motion safe)
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const revealEls = document.querySelectorAll('[data-reveal]');
 
@@ -204,7 +173,6 @@ if (revealEls.length > 0) {
   }
 }
 
-// 7. Subtle Hero Parallax & Lightweight Ambient Light Particles (disabled on reduced motion)
 const heroImg = document.querySelector('#heroParallaxImg');
 if (heroImg && !prefersReducedMotion && device === 'desktop') {
   let ticking = false;
@@ -212,8 +180,8 @@ if (heroImg && !prefersReducedMotion && device === 'desktop') {
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
-      const y = Math.min(window.scrollY, 640);
-      heroImg.style.transform = `translate3d(0, ${y * 0.14}px, 0) scale(1.04)`;
+      const y = Math.min(window.scrollY, 540);
+      heroImg.style.transform = `translate3d(0, ${y * 0.12}px, 0) scale(1.04)`;
       ticking = false;
     });
   }, { passive: true });
@@ -225,8 +193,8 @@ if (canvas && !prefersReducedMotion) {
   if (ctx) {
     let w = 0;
     let h = 0;
-    const count = device === 'desktop' ? 24 : 10;
-    const particles = [];
+    const count = device === 'desktop' ? 22 : 9;
+    const embers = [];
 
     const resize = () => {
       w = canvas.width = window.innerWidth;
@@ -236,37 +204,36 @@ if (canvas && !prefersReducedMotion) {
     window.addEventListener('resize', resize, { passive: true });
 
     for (let i = 0; i < count; i++) {
-      particles.push({
+      embers.push({
         x: Math.random() * w,
         y: Math.random() * h,
-        r: 1.1 + Math.random() * 2.1,
-        vx: (Math.random() - 0.5) * 0.18,
-        vy: -0.12 - Math.random() * 0.24,
-        alpha: 0.22 + Math.random() * 0.45,
-        gold: i % 3 === 0,
+        r: 1 + Math.random() * 2,
+        vx: (Math.random() - 0.5) * 0.2,
+        vy: -0.14 - Math.random() * 0.26,
+        alpha: 0.18 + Math.random() * 0.42,
+        crimson: i % 2 === 0,
       });
     }
 
-    let rafId = 0;
     const draw = () => {
-      if (document.hidden) {
-        rafId = requestAnimationFrame(draw);
-        return;
+      if (!document.hidden) {
+        ctx.clearRect(0, 0, w, h);
+        for (const p of embers) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+          if (p.x < -10) p.x = w + 10;
+          if (p.x > w + 10) p.x = -10;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.crimson
+            ? `rgba(255, 46, 76, ${p.alpha})`
+            : `rgba(243, 186, 99, ${p.alpha * 0.85})`;
+          ctx.fill();
+        }
       }
-      ctx.clearRect(0, 0, w, h);
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
-        if (p.x < -10) p.x = w + 10;
-        if (p.x > w + 10) p.x = -10;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = p.gold ? `rgba(255, 209, 102, ${p.alpha})` : `rgba(77, 224, 216, ${p.alpha})`;
-        ctx.fill();
-      }
-      rafId = requestAnimationFrame(draw);
+      requestAnimationFrame(draw);
     };
-    rafId = requestAnimationFrame(draw);
+    requestAnimationFrame(draw);
   }
 }

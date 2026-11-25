@@ -3,24 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#04101e" />
+    <meta name="theme-color" content="#070709" />
     <title>Ilha dos Sonhos — Site Oficial</title>
-    <meta name="description" content="Administre um arquipélago paradisíaco de 10 ilhas tropicais em 3D. Jogue diretamente no navegador pelo computador ou baixe o aplicativo oficial para Android." />
+    <meta name="description" content="Administre um arquipélago paradisíaco em 3D. Jogue Ilha dos Sonhos diretamente no navegador pelo computador ou baixe o aplicativo oficial para Android." />
     <link rel="canonical" href="https://ilhadossonhos.online/" />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
 
-    <!-- Social / Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:site_name" content="Ilha dos Sonhos" />
-    <meta property="og:title" content="Ilha dos Sonhos — Administre um Arquipélago 3D" />
-    <meta property="og:description" content="10 ilhas tropicais, 64 modelos 3D, transporte marítimo automático, ciclo dia e noite e gestão completa. Jogue na Web ou no Android." />
+    <meta property="og:title" content="Ilha dos Sonhos — Site Oficial" />
+    <meta property="og:description" content="Administre um arquipélago paradisíaco em 3D. Jogue no navegador ou baixe o APK oficial para Android." />
     <meta property="og:url" content="https://ilhadossonhos.online/" />
-    <meta property="og:image" content="https://ilhadossonhos.online/assets/hero-archipelago.jpg" />
+    <meta property="og:image" content="https://ilhadossonhos.online/assets/hero-crimson.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Ilha dos Sonhos — Site Oficial" />
-    <meta name="twitter:description" content="Administre 10 ilhas tropicais em 3D. Jogue no navegador (PC) ou baixe o APK oficial para Android." />
-    <meta name="twitter:image" content="https://ilhadossonhos.online/assets/hero-archipelago.jpg" />
+    <meta name="twitter:description" content="Administre um arquipélago paradisíaco em 3D. Jogue no navegador ou baixe o APK oficial para Android." />
+    <meta name="twitter:image" content="https://ilhadossonhos.online/assets/hero-crimson.jpg" />
 
     <link rel="stylesheet" href="./site.css" />
   </head>
@@ -37,25 +36,23 @@
           <span>ILHA DOS SONHOS</span>
         </a>
 
-        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menu de navegação" aria-expanded="false" aria-controls="navLinks">
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="navLinks">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
 
         <nav class="nav-links" id="navLinks" aria-label="Navegação principal">
-          <a href="#arquipelago">O Arquipélago</a>
-          <a href="#ilhas">Explorar Ilhas</a>
-          <a href="#plataformas">Plataformas</a>
-          <a class="nav-cta" href="./download.html">Download Android</a>
+          <a href="#atualizacoes">Atualizações</a>
+          <a href="./download.html">Download Android</a>
         </nav>
       </div>
     </header>
 
     <main id="conteudo">
-      <!-- CINEMATIC HERO -->
+      <!-- A & B. SHOWCASE HERO + DIRECT PLAY & APK ACTIONS -->
       <section class="hero">
         <div class="hero-backdrop" aria-hidden="true">
           <img
-            src="./assets/hero-archipelago.jpg"
+            src="./assets/hero-crimson.jpg"
             alt=""
             width="1920"
             height="1080"
@@ -66,205 +63,74 @@
         </div>
         <div class="hero-scrim" aria-hidden="true"></div>
 
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <span class="kicker">
-              <span class="kicker-dot" aria-hidden="true"></span>
+        <div class="container">
+          <div class="hero-content">
+            <span class="version-pill">
+              <span class="pill-dot" aria-hidden="true"></span>
               VERSÃO OFICIAL <span data-app-version>v1.0.0</span> • WEB &amp; ANDROID
             </span>
-            <h1>ILHA DOS SONHOS</h1>
+
+            <h1 class="hero-title">ILHA DOS SONHOS</h1>
+            <div class="title-accent" aria-hidden="true"></div>
+
             <p class="hero-lead">
-              Assuma o comando de um <strong>arquipélago paradisíaco em 3D</strong>.
-              Administre 10 ilhas tropicais conectadas pelo mar, acompanhe o navio
-              <em>Estrela dos Sonhos</em>, gerencie sua equipe e encante milhares de visitantes.
+              Administre um arquipélago paradisíaco em 3D. Dez ilhas vivas, rotas marítimas, atrações iluminadas e gestão completa — no computador ou no Android.
             </p>
-            <div class="hero-actions">
-              <button type="button" class="btn-play" id="btnPlayPrimary">
+
+            <div class="cta-row">
+              <button type="button" class="btn-crimson" id="btnPlayPrimary">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5.2v13.6a1 1 0 0 0 1.52.85l10.88-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2z"/></svg>
-                <span id="btnPlayLabel">JOGAR AGORA</span>
+                <span id="btnPlayLabel">JOGAR</span>
               </button>
-              <a class="btn-outline" href="./download.html">
+
+              <a
+                class="btn-obsidian"
+                id="btnDirectApk"
+                href="./downloads/ilha-dos-sonhos.apk"
+                download="ilha-dos-sonhos.apk"
+              >
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
-                <span>Download Android (APK)</span>
+                <span>BAIXAR APK</span>
               </a>
             </div>
-            <p class="device-hint" id="deviceHint" aria-live="polite"></p>
-          </div>
 
-          <aside class="hero-panel" aria-label="Destaques do jogo">
-            <div class="hero-panel-head">
-              <span class="hero-badge">ARQUIPÉLAGO 3D VIVO</span>
-              <span class="hero-pill-mini">GRATUITO</span>
-            </div>
-            <ul class="hero-stats">
-              <li><strong>10</strong><span>Ilhas Exclusivas</span></li>
-              <li><strong>64</strong><span>Modelos 3D Próprios</span></li>
-              <li><strong>74</strong><span>Atrações &amp; Serviços</span></li>
-              <li><strong>24h</strong><span>Ciclo Dia &amp; Noite</span></li>
-            </ul>
-            <p class="hero-note">
-              Jogue instantaneamente no navegador pelo computador ou em tela horizontal no seu celular Android — com saves preservados e experiência fluida.
-            </p>
-          </aside>
-        </div>
-      </section>
-
-      <!-- CORE EXPERIENCE -->
-      <section class="section" id="arquipelago">
-        <div class="container">
-          <div class="section-head" data-reveal>
-            <span class="section-kicker">GESTÃO DE ARQUIPÉLAGO</span>
-            <h2>Um Mundo Vivo, Colorido e Cheio de Decisões</h2>
-            <p class="section-sub">
-              Comece na acolhedora Ilhota Jardim e expanda sua administração por dez ilhas tropicais conectadas por pontes e rotas marítimas.
-            </p>
-          </div>
-
-          <div class="feature-grid">
-            <article class="feature-card" data-reveal>
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M3 18c3-2 6-2 9 0s6 2 9 0"/><path d="M5 15c1.5-5 4.5-7 7-7s5.5 2 7 7"/><path d="M12 8V4m0 0-2.5 1.5M12 4l2.5 1.5"/></svg>
-              </div>
-              <h3>10 Ilhas com Identidade Própria</h3>
-              <p>Desbloqueie regiões icônicas com clima, atrações e economia próprias — da Ilhota Jardim até a Ilha das Luzes e a Ilha do Horizonte.</p>
-            </article>
-
-            <article class="feature-card" data-reveal>
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M3 18c2.5-1.5 5-1.5 7.5 0s5 1.5 7.5 0 3-.8 3-.8"/><path d="M5 14h14l-1.5-5h-11z"/><path d="M9 9V6h6v3"/></svg>
-              </div>
-              <h3>Navio Estrela dos Sonhos</h3>
-              <p>Transporte turístico automático que navega entre todas as ilhas desbloqueadas, levando visitantes e impulsionando o movimento do parque.</p>
-            </article>
-
-            <article class="feature-card" data-reveal>
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1.5a5 5 0 0 1 10 0V20"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a4.2 4.2 0 0 1 5 4.1V20"/></svg>
-              </div>
-              <h3>Visitantes &amp; Equipe Ativos</h3>
-              <p>Famílias, turistas e VIPs avaliam diversão, gastronomia e limpeza enquanto sua equipe de 5 funções mantém tudo impecável.</p>
-            </article>
-
-            <article class="feature-card" data-reveal>
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-              </div>
-              <h3>Ciclo 24h &amp; Trilha Original</h3>
-              <p>Acompanhe amanheceres dourados, noites iluminadas com festivais e música original feita sob medida para o parque.</p>
-            </article>
+            <p class="cta-feedback" id="deviceHint" aria-live="polite"></p>
           </div>
         </div>
       </section>
 
-      <!-- INTERACTIVE ISLANDS SHOWCASE -->
-      <section class="section alt" id="ilhas">
+      <!-- C. COMPACT OFFICIAL UPDATES BLOCK -->
+      <section class="updates-section" id="atualizacoes" aria-label="Última atualização do jogo">
         <div class="container">
-          <div class="section-head" data-reveal>
-            <span class="section-kicker">DESTINOS DO PARQUE</span>
-            <h2>Explore a Atmosfera do Arquipélago</h2>
-            <p class="section-sub">
-              Cada ilha traz novas atrações, estabelecimentos comerciais, eventos marítimos e desafios de administração.
-            </p>
-          </div>
-
-          <div class="showcase-grid" data-reveal>
-            <div class="showcase-media">
-              <img
-                src="./assets/showcase-twilight.jpg"
-                alt="Vista noturna iluminada do arquipélago Ilha dos Sonhos com roda-gigante, farol e barcos no mar turquesa"
-                width="1920"
-                height="1080"
-                loading="lazy"
-                decoding="async"
-              />
-              <div class="showcase-caption">
-                <span><strong>Atmosfera 3D em Tempo Real</strong> — Iluminação dinâmica dia e noite</span>
-                <span data-app-version>v1.0.0</span>
-              </div>
+          <article class="updates-card" data-reveal>
+            <div class="updates-meta">
+              <span class="updates-label">ATUALIZAÇÃO ATUAL</span>
+              <strong class="updates-ver" id="updateVersion" data-app-version>v1.0.0</strong>
+              <span class="updates-date" id="updateDate">25 de novembro de 2026</span>
             </div>
 
-            <div>
-              <div class="island-tabs" role="tablist" aria-label="Ilhas em destaque">
-                <button type="button" class="island-tab" role="tab" aria-selected="true" data-island="jardim">Ilhota Jardim</button>
-                <button type="button" class="island-tab" role="tab" aria-selected="false" data-island="central">Ilha Central</button>
-                <button type="button" class="island-tab" role="tab" aria-selected="false" data-island="luzes">Ilha das Luzes</button>
-                <button type="button" class="island-tab" role="tab" aria-selected="false" data-island="vulcanica">Ilha Vulcânica</button>
-                <button type="button" class="island-tab" role="tab" aria-selected="false" data-island="horizonte">Ilha do Horizonte</button>
-              </div>
-
-              <div class="island-detail-card" id="islandDetailCard" aria-live="polite">
-                <span class="island-detail-tag" id="islandDetailTag">ILHA INICIAL • BOAS-VINDAS</span>
-                <h3 id="islandDetailTitle">Ilhota Jardim</h3>
-                <p id="islandDetailDesc">O ponto de partida acolhedor do seu arquipélago, com atrações clássicas, jardins tropicais e os primeiros visitantes descobrindo o parque.</p>
-                <ul class="island-highlights" id="islandDetailHighlights">
-                  <li>Xícaras Tropicais</li>
-                  <li>Carrossel Encantado</li>
-                  <li>Praça Central</li>
-                </ul>
-              </div>
+            <div class="updates-body">
+              <h2 id="updateTitle">Lançamento Oficial</h2>
+              <p id="updateSummary">
+                Primeira versão oficial multiplataforma para Web e Android em orientação horizontal, com 10 ilhas, 64 modelos 3D, navio Estrela dos Sonhos, trilha sonora original e sistema de salvamento seguro.
+              </p>
             </div>
-          </div>
-        </div>
-      </section>
 
-      <!-- PLATFORMS -->
-      <section class="section" id="plataformas">
-        <div class="container">
-          <div class="section-head" data-reveal>
-            <span class="section-kicker">ONDE JOGAR</span>
-            <h2>Duas Plataformas, a Mesma Experiência Completa</h2>
-            <p class="section-sub">
-              Jogue instantaneamente no computador ou leve todo o arquipélago no seu celular Android em modo horizontal.
-            </p>
-          </div>
-
-          <div class="platform-grid">
-            <article class="platform-card featured" data-reveal>
-              <div>
-                <span class="plat-tag">COMPUTADOR • NAVEGADOR WEB</span>
-                <h3>Jogo Web Instantâneo</h3>
-                <p>Entre direto pelo Chrome, Edge, Firefox ou Safari sem baixar instaladores, com gráficos 3D fluidos e salvamento automático no navegador.</p>
-                <ul class="plat-list">
-                  <li>Controles precisos de mouse e câmera livre</li>
-                  <li>Múltiplos slots de save preservados localmente</li>
-                  <li>Acesso imediato em tela cheia</li>
-                </ul>
-              </div>
-              <div>
-                <a class="btn-play small" href="./jogar/">
-                  <span>Abrir Jogo no Navegador</span>
-                </a>
-              </div>
-            </article>
-
-            <article class="platform-card" data-reveal>
-              <div>
-                <span class="plat-tag">CELULAR • APLICATIVO ANDROID</span>
-                <h3>Android APK (Horizontal)</h3>
-                <p>Desenvolvido exclusivamente para orientação paisagem, com gestos naturais de pinça e rotação, desempenho otimizado e funcionamento offline.</p>
-                <ul class="plat-list">
-                  <li>Download direto pelo site oficial</li>
-                  <li>Controles touch com pinça para zoom e rotação</li>
-                  <li>Aviso discreto de novas versões mantendo seus saves</li>
-                </ul>
-              </div>
-              <div>
-                <a class="btn-outline small" href="./download.html">
-                  <span>Ir para Página de Download</span>
-                </a>
-              </div>
-            </article>
-          </div>
+            <a class="updates-link" href="./download.html">
+              <span>Detalhes Android</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
+          </article>
         </div>
       </section>
     </main>
 
+    <!-- D. MINIMAL FOOTER -->
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span><strong>Ilha dos Sonhos</strong> • Versão Oficial <span data-app-version>v1.0.0</span></span>
-        <nav class="footer-links" aria-label="Links do rodapé">
-          <a href="./index.html">Início</a>
-          <a href="./jogar/">Jogar no PC</a>
+        <span><strong>Ilha dos Sonhos</strong> • <span data-app-version>v1.0.0</span></span>
+        <nav class="footer-links" aria-label="Links essenciais">
+          <a href="./jogar/">Jogar</a>
           <a href="./download.html">Download Android</a>
         </nav>
       </div>
