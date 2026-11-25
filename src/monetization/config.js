@@ -87,15 +87,17 @@ export const REWARDED_AD_CONFIG = Object.freeze({
 });
 
 /**
- * Safe preparation runtime flags.
- * Real providers remain disabled until accounts, approvals, and backend URL are configured.
+ * Staging Sandbox runtime flags.
+ * Connected EXCLUSIVELY to Cloudflare Workers + D1 staging (Mercado Pago Sandbox + Resend OTP).
+ * Production billing, real charges, Google Play Billing, AdMob and Web Ads remain strictly DISABLED.
  */
 export const MONETIZATION_RUNTIME = Object.freeze({
-  mode: 'safe_preparation',
-  backendBaseUrl: '',
+  mode: 'staging_sandbox',
+  backendBaseUrl: 'https://ilha-dos-sonhos-api-staging.memphicons.workers.dev',
   providers: Object.freeze({
     googlePlayBilling: false,
-    webCheckout: false,
+    webCheckout: true,
+    emailOtp: true,
     admobRewarded: false,
     webHtml5Rewarded: false,
   }),

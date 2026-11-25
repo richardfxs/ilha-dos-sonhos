@@ -433,6 +433,9 @@ const storeModal = createStoreModalController({
   walletService,
   getLocalBalance: () => gameState.money,
   getServerConfirmedCredits: () => gameState.serverConfirmedCredits,
+  getActiveSlotId: () => activeSlotId,
+  getActiveSlotName: () => saveManager.getSlotById(activeSlotId)?.name || 'Partida',
+  getAppliedServerTxIds: () => gameState.appliedServerTxIds,
   onNotify: (msg) => showToast(msg),
 });
 
@@ -817,6 +820,20 @@ function startSlotSession(slot) {
   gameState.appliedServerTxIds = new Set(Array.isArray(data.appliedServerTxIds) ? data.appliedServerTxIds : []);
   gameState.serverConfirmedCredits = Math.max(0, Math.floor(Number(data.serverConfirmedCredits) || 0));
   boatRewardedAds.reset();
+
+  // Safe checkout return URL handling: NEVER grants coins from URL params — ONLY reconciles with server!
+  if (typeof window !== 'undefined' && window.location?.search) {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutReturn = params.get('checkout');
+    if (checkoutReturn) {
+      params.delete('checkout');
+      const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash || ''}`;
+      try { window.history.replaceState({}, '', cleanUrl); } catch {}
+      walletService.handleCheckoutReturnParam(checkoutReturn, gameState.appliedServerTxIds, activeSlotId).then(() => {
+        storeModal.open();
+      });
+    }
+  }
   gameState.eventsResolved = Number(data.eventsResolved) || 0;
   gameState.boatEventsHandled = Number(data.boatEventsHandled) || 0;
   gameState.thievesCaught = Number(data.thievesCaught) || 0;

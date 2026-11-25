@@ -1250,3 +1250,46 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .store-pack-card { padding: 8px 9px; }
   .store-pack-coins { font-size: 14px; }
 }
+
+
+/* Voluntary Email OTP & Pending Checkout Controls inside Store Modal */
+.store-pending-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  border-radius: 11px;
+  background: rgba(16, 48, 76, 0.72);
+  border: 1px solid rgba(88, 180, 255, 0.45);
+}
+.store-pending-box b { display: block; font-size: 12px; color: #fff; }
+.store-pending-box small { display: block; font-size: 10.5px; color: #c7e0f4; }
+.store-pending-actions,
+.store-account-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.store-otp-form { display: grid; gap: 6px; margin-bottom: 8px; }
+.store-otp-row { display: flex; gap: 6px; align-items: center; }
+.store-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(6, 15, 26, 0.86);
+  color: #fff;
+  font-size: 12px;
+  outline: none;
+}
+.store-input:focus { border-color: rgba(255, 209, 91, 0.7); }
+.store-ghost-btn {
+  border: 1px solid rgba(255, 110, 128, 0.35);
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(120, 24, 38, 0.35);
+  color: #ffd1d8;
+  cursor: pointer;
+}

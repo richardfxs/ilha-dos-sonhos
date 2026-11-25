@@ -90,13 +90,16 @@ export function getChannelCapabilities(channel = getDistributionChannel(), runti
   if (channel === DISTRIBUTION_CHANNELS.WEB_GAME) {
     const billingReady = hasBackend && Boolean(runtime?.providers?.webCheckout);
     const adsReady = hasBackend && Boolean(runtime?.providers?.webHtml5Rewarded);
+    const isSandbox = runtime?.mode === 'staging_sandbox';
     return {
       channel,
-      channelLabel: 'Versão Web (Navegador)',
+      channelLabel: isSandbox ? 'Versão Web (Homologação Sandbox)' : 'Versão Web (Navegador)',
       billingProvider: 'web_checkout',
       billingAvailable: billingReady,
       billingReason: billingReady
-        ? 'Checkout Web seguro pronto.'
+        ? (isSandbox
+          ? 'Ambiente de homologação ativo (Mercado Pago Sandbox — sem cobranças reais). Vincule sua conta por e-mail para testar compras ou recuperar créditos.'
+          : 'Checkout Web seguro pronto.')
         : 'Loja em modo de preparação segura. As compras na Web serão ativadas após a configuração do provedor de pagamentos e validação no servidor.',
       adProvider: 'web_html5_rewarded',
       adsAvailable: adsReady,

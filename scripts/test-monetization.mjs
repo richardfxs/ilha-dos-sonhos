@@ -550,10 +550,11 @@ await test('Wallet prevents cross-slot double-crediting, supports recovery on a 
     onApplyConfirmedCredit: ({ coinsDelta }) => { creditedTotal += coinsDelta; },
   });
 
-  // Safe mode purchase MUST NOT grant coins
+  // Unlinked web purchase MUST prompt auth without minting coins
   const buyRes = await wallet1.requestPackPurchase('pack_brisa_10k');
   assert.equal(buyRes.ok, false);
-  assert.equal(buyRes.state, STORE_STATES.UNAVAILABLE);
+  assert.equal(buyRes.state, STORE_STATES.RECOVERING);
+  assert.equal(buyRes.code, 'AUTH_REQUIRED');
   assert.equal(creditedTotal, 0);
 
   // Apply tx_001 to Slot A -> succeeds; try applying tx_001 to Slot B -> BLOCKED!
@@ -1207,4 +1208,88 @@ await test('[LOCAL TEST] Resend OTP adapter enforces domain verification, sends 
   assert.equal(db._playerSessions.size, 0);
 });
 
-console.log(`\nAll ${passed} security, concurrency, Mercado Pago & Resend Email OTP tests PASSED!`);
+await test('[LOCAL TEST] Client Coin Store walletService: voluntary OTP, sandbox checkout, return URL never mints coins & server-only reconciliation', async () => {
+  const localMem = new Map();
+  const sessMem = new Map();
+  const mockLocal = { getItem: (k) => localMem.get(k) ?? null, setItem: (k, v) => localMem.set(k, String(v)) };
+  const mockSess = { getItem: (k) => sessMem.get(k) ?? null, setItem: (k, v) => sessMem.set(k, String(v)), removeItem: (k) => sessMem.delete(k) };
+
+  let creditedCoins = 0;
+  let lastCheckoutBody = null;
+  let serverTxs = [];
+
+  const mockFetch = async (url, opts = {}) => {
+    if (url.endsWith('/v1/identity/otp/request')) {
+      return jsonResp({ ok: true, challengeId: 'otp_client_1', accountHint: 'm***@gmail.com', expiresAt: Date.now() + 600_000 });
+    }
+    if (url.endsWith('/v1/identity/otp/verify')) {
+      return jsonResp({ ok: true, recovered: false, playerId: 'ply_client_1', accountHint: 'm***@gmail.com', sessionId: 'sess_1', sessionToken: 'hdr.sig_local_test' });
+    }
+    if (url.endsWith('/v1/identity/slots/link')) {
+      return jsonResp({ ok: true, localBalanceMigrated: false });
+    }
+    if (url.endsWith('/v1/billing/web/checkout')) {
+      lastCheckoutBody = JSON.parse(opts.body);
+      return jsonResp({ ok: true, orderId: 'ord_c1', mpOrderId: 'ORDTST_C1', checkoutUrl: 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORDTST_C1' });
+    }
+    if (url.endsWith('/v1/wallet/reconcile')) {
+      return jsonResp({ ok: true, transactions: serverTxs });
+    }
+    if (url.endsWith('/v1/identity/session/revoke')) {
+      return jsonResp({ ok: true, revoked: true });
+    }
+    return jsonResp({ ok: false }, 404);
+  };
+
+  const wallet = createWalletService({
+    storage: mockLocal,
+    sessionStorageRef: mockSess,
+    fetchFn: mockFetch,
+    channelOverride: DISTRIBUTION_CHANNELS.WEB_GAME,
+    isOnlineFn: () => true,
+    onApplyConfirmedCredit: ({ coinsDelta }) => { creditedCoins += coinsDelta; },
+  });
+
+  const appliedSet = new Set();
+
+  // 1. Voluntary OTP sign-in
+  const rOtp = await wallet.requestEmailOtp('memphicons@gmail.com');
+  assert.equal(rOtp.ok, true);
+  const vOtp = await wallet.verifyEmailOtp('123456', { activeSlotId: 'slot_1', activeSlotLabel: 'Meu Parque', appliedServerTxIdsSet: appliedSet });
+  assert.equal(vOtp.ok, true);
+  assert.equal(wallet.getSnapshot().hasActiveSession, true);
+  assert.equal(creditedCoins, 0);
+
+  // 2. Initiate sandbox checkout -> sends ONLY packId & targetSlotId, grants ZERO coins locally!
+  const buy = await wallet.requestPackPurchase('pack_brisa_10k', { targetSlotId: 'slot_1' });
+  assert.equal(buy.ok, true);
+  assert.equal(buy.state, STORE_STATES.PENDING_CONFIRMATION);
+  assert.deepEqual(Object.keys(lastCheckoutBody).sort(), ['packId', 'targetSlotId']);
+  assert.equal(creditedCoins, 0);
+
+  // 3. Browser return ?checkout=return BEFORE server confirmation -> STILL 0 coins!
+  await wallet.handleCheckoutReturnParam('return', appliedSet, 'slot_1');
+  assert.equal(creditedCoins, 0);
+  assert.equal(wallet.getSnapshot().storeState, STORE_STATES.PENDING_CONFIRMATION);
+
+  // 4. Browser return ?checkout=failure -> CANCELLED state, 0 coins!
+  await wallet.handleCheckoutReturnParam('failure', appliedSet, 'slot_1');
+  assert.equal(wallet.getSnapshot().storeState, STORE_STATES.CANCELLED);
+  assert.equal(creditedCoins, 0);
+
+  // 5. Server confirms transaction -> reconcile credits 10.000 ONCE; second reconcile does NOT duplicate!
+  serverTxs = [{ serverTxId: 'mp_tx_ORDTST_C1', type: 'purchase', status: 'confirmed', coinsDelta: 10000, targetSlotId: 'slot_1', label: 'Pacote Brisa' }];
+  await wallet.reconcileWithServer(appliedSet, 'slot_1');
+  assert.equal(creditedCoins, 10000);
+  assert.equal(wallet.getSnapshot().storeState, STORE_STATES.CONFIRMED);
+
+  await wallet.reconcileWithServer(appliedSet, 'slot_1');
+  assert.equal(creditedCoins, 10000);
+
+  // 6. Logout revokes session cleanly without clearing local save
+  await wallet.revokeSession();
+  assert.equal(wallet.getSnapshot().hasActiveSession, false);
+  assert.equal(sessMem.size, 0);
+});
+
+console.log(`\nAll ${passed} security, concurrency, Mercado Pago, Resend OTP & Coin Store UI tests PASSED!`);
