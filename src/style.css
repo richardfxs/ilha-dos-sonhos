@@ -744,3 +744,116 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .save-slot-card { flex-direction: column; align-items: stretch; }
   .save-slot-actions { flex-direction: row; }
 }
+
+/* Discreet Title-Screen Update Pop-up & Real Progress Bar */
+.update-popup-card {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 950;
+  width: min(330px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(82, 224, 216, 0.34);
+  background: linear-gradient(160deg, rgba(9, 32, 56, 0.94), rgba(6, 20, 38, 0.94));
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  color: #f4faff;
+  pointer-events: auto;
+  animation: upSlideIn 260ms ease-out;
+}
+@keyframes upSlideIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.up-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.up-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(82, 224, 216, 0.16);
+  color: #7df3eb;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.up-versions { color: rgba(210, 232, 248, 0.84); font-size: 11.5px; }
+.up-title { margin: 0 0 5px; font-size: 15px; font-weight: 900; color: #ffffff; }
+.up-desc { margin: 0 0 12px; font-size: 12.5px; line-height: 1.45; color: rgba(215, 234, 248, 0.86); }
+.up-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.up-btn-primary {
+  appearance: none;
+  border: 0;
+  border-radius: 11px;
+  padding: 9px 15px;
+  min-height: 38px;
+  background: linear-gradient(135deg, #2bd8cc, #1ca6c4);
+  color: #05202e;
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.up-btn-later {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 11px;
+  padding: 8px 12px;
+  min-height: 38px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(226, 240, 252, 0.9);
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+.up-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+.up-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2bd8cc, #ffd166);
+  transition: width 160ms linear;
+}
+.up-progress-fill.indeterminate {
+  width: 42%;
+  animation: upIndeterminate 1.2s infinite ease-in-out;
+}
+@keyframes upIndeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+.up-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(208, 230, 246, 0.82);
+  margin-bottom: 10px;
+}
+
+/* Additional Mobile Landscape Ergonomics & Touch Safety */
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-layer { padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
+  .menu-stage { gap: 10px; }
+  .menu-logo { font-size: clamp(22px, 4.2vw, 34px); }
+  .main-menu-panel { gap: 6px; max-width: 260px; }
+  .menu-btn { padding: 8px 14px; min-height: 40px; font-size: 12.5px; }
+  .menu-sub-card { max-height: calc(100vh - 24px); overflow-y: auto; }
+  .modal-card { max-height: calc(100vh - 24px); overflow-y: auto; }
+  .update-popup-card { width: min(300px, calc(100vw - 24px)); padding: 11px 13px; }
+  .clock-pill { padding: 4px 8px; min-height: 36px; }
+  .inspect-card { max-height: calc(100vh - 110px); overflow-y: auto; }
+}

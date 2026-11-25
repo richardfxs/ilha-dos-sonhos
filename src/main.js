@@ -38,8 +38,9 @@ import {
   createFestivalSystem,
   generateContextualReviews,
 } from './systems/reputationAndFestivals.js';
-import { bindAppLifecycle, openExternalDownload } from './platform/platform.js';
+import { bindAppLifecycle, isAndroidBrowser, isCapacitorAndroid, openExternalDownload } from './platform/platform.js';
 import { checkForOfficialUpdate } from './platform/updater.js';
+import { showDiscreetUpdatePopup } from './platform/updatePopup.js';
 import './style.css';
 
 const saveManager = createSaveManager();
@@ -50,8 +51,11 @@ const gameRootEl = document.querySelector('#game');
 
 // 1. RENDERER & SCENE
 const canvas = document.querySelector('#scene');
-const isMobile = matchMedia('(max-width: 680px)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const isMobile = isCapacitorAndroid()
+  || isAndroidBrowser()
+  || matchMedia('(max-width: 680px)').matches
+  || matchMedia('(max-height: 500px) and (pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.35 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -2078,14 +2082,10 @@ buildArchipelago().then(() => {
   // Non-blocking official update check (never blocks boot if offline or unavailable)
   checkForOfficialUpdate().then((res) => {
     if (res.status === 'update_available') {
-      const dlUrl = res.apkDownloadUrl || res.releaseUrl;
-      notices.push({
-        title: `Nova versão disponível: v${res.latestVersion}!`,
-        subtitle: 'Clique para baixar a atualização oficial mantendo seus saves.',
-        type: 'info',
-        dedupeKey: `app_update_${res.latestVersion}`,
-        cooldownMs: 3600000,
-        onClick: () => openExternalDownload(dlUrl),
+      showDiscreetUpdatePopup(res, {
+        onBeforeWebReload: () => {
+          try { persistActiveSlot?.('auto'); } catch {}
+        },
       });
     }
   }).catch(() => {});

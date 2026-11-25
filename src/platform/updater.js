@@ -41,6 +41,14 @@ export function isTrustedDownloadUrl(url) {
   return ALLOWED_DOWNLOAD_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
+export function formatBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function isUpdateCheckDisabled(storage = globalThis.localStorage) {
   if (!APP_IDENTITY.updateCheckEnabled) return true;
   try {
@@ -62,6 +70,7 @@ export function setUpdateCheckDisabled(disabled, storage = globalThis.localStora
  * - Prevents accidental downgrades (remote <= local -> up-to-date)
  * - Rejects untrusted / non-HTTPS download URLs
  * - Selects the official .apk asset when present
+ * - Detects optional mandatory flag in release body ([OBRIGATORIA] / [MANDATORY])
  */
 export function evaluateReleasePayload(payload, currentVersion = APP_IDENTITY.version) {
   if (!payload || typeof payload !== 'object' || !payload.tag_name) {
@@ -86,13 +95,17 @@ export function evaluateReleasePayload(payload, currentVersion = APP_IDENTITY.ve
     a && typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk') && isTrustedDownloadUrl(a.browser_download_url),
   );
   const releaseUrl = isTrustedDownloadUrl(payload.html_url) ? payload.html_url : APP_IDENTITY.releasesPageUrl;
+  const rawBody = String(payload.body || '');
+  const mandatory = /\[(OBRIGATORIA|OBRIGATÓRIA|MANDATORY)\]/i.test(rawBody);
 
   return {
     status: 'update_available',
     hasUpdate: true,
+    mandatory,
     currentVersion,
     latestVersion,
-    releaseNotes: String(payload.body || 'Nova versão disponível com melhorias e correções.').slice(0, 420),
+    releaseNotes: rawBody.replace(/\[(OBRIGATORIA|OBRIGATÓRIA|MANDATORY)\]/gi, '').trim().slice(0, 420)
+      || 'Nova versão disponível com melhorias e correções.',
     apkDownloadUrl: apkAsset ? apkAsset.browser_download_url : null,
     apkSizeBytes: apkAsset ? Number(apkAsset.size) || 0 : 0,
     releaseUrl,
@@ -100,7 +113,7 @@ export function evaluateReleasePayload(payload, currentVersion = APP_IDENTITY.ve
 }
 
 /**
- * Non-blocking official update check against GitHub Releases.
+ * Non-blocking official update check against public GitHub Releases.
  * Never throws or blocks startup if offline, rate-limited, or disabled.
  */
 export async function checkForOfficialUpdate({ fetchImpl = globalThis.fetch, timeoutMs = 5000 } = {}) {
@@ -128,5 +141,70 @@ export async function checkForOfficialUpdate({ fetchImpl = globalThis.fetch, tim
     return { status: 'offline', hasUpdate: false, currentVersion: APP_IDENTITY.version };
   } finally {
     if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Downloads an official APK using streaming fetch when supported, reporting ONLY real progress.
+ * Never fabricates percentages: if total size is unknown, percent is reported as null.
+ * Supports safe cancellation via AbortSignal.
+ */
+export async function downloadUpdateWithProgress({
+  url,
+  expectedSizeBytes = 0,
+  onProgress,
+  signal,
+  fetchImpl = globalThis.fetch,
+}) {
+  if (!isTrustedDownloadUrl(url)) {
+    return { ok: false, error: 'Endereço de download não autorizado.' };
+  }
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'Download direto indisponível neste ambiente.', fallbackExternal: true };
+  }
+
+  try {
+    onProgress?.({ phase: 'preparing', loadedBytes: 0, totalBytes: expectedSizeBytes || 0, percent: null });
+    const res = await fetchImpl(url, { signal });
+    if (!res.ok) {
+      return { ok: false, error: `Falha ao baixar (HTTP ${res.status}).`, fallbackExternal: true };
+    }
+
+    const headerTotal = Number(res.headers?.get?.('content-length')) || 0;
+    const totalBytes = headerTotal > 0 ? headerTotal : (expectedSizeBytes > 0 ? expectedSizeBytes : 0);
+
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      const blob = await res.blob();
+      onProgress?.({ phase: 'completed', loadedBytes: blob.size, totalBytes: blob.size, percent: 100 });
+      return { ok: true, blob, loadedBytes: blob.size, totalBytes: blob.size };
+    }
+
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loadedBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        loadedBytes += value.byteLength;
+        const percent = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : null;
+        onProgress?.({ phase: 'downloading', loadedBytes, totalBytes, percent });
+      }
+    }
+
+    const blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+    onProgress?.({ phase: 'completed', loadedBytes, totalBytes: totalBytes || loadedBytes, percent: 100 });
+    return { ok: true, blob, loadedBytes, totalBytes: totalBytes || loadedBytes };
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      return { ok: false, cancelled: true };
+    }
+    return {
+      ok: false,
+      error: 'Não foi possível concluir o download direto. Você pode tentar novamente ou usar o instalador oficial do navegador.',
+      fallbackExternal: true,
+    };
   }
 }

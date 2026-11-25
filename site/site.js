@@ -1,6 +1,6 @@
 const OFFICIAL_VERSION = '1.0.0';
-const RELEASES_API = 'https://api.github.com/repos/richardfxs/ilha-dos-sonhos/releases/latest';
-const RELEASES_FALLBACK = 'https://github.com/richardfxs/ilha-dos-sonhos/releases/latest';
+const RELEASES_API = 'https://api.github.com/repos/richardfxs/ilha-dos-sonhos-releases/releases/latest';
+const RELEASES_FALLBACK = 'https://github.com/richardfxs/ilha-dos-sonhos-releases/releases/latest';
 
 function detectDevice() {
   const ua = navigator.userAgent || '';
