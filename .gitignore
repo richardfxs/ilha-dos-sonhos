@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+site-dist/
+
+# Local backups & temporary files
+.backups/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Environment variables, secrets & Android signing keys
+.env
+.env.*
+*.keystore
+*.jks
+key.properties
+local.properties
+google-services.json
+
+# Android Gradle & IDE caches
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.idea/
+.vscode/
+
+# Personal save exports (never commit user saves)
+*save*.json
