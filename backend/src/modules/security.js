@@ -140,13 +140,15 @@ export async function verifyHmacSha256Signature(rawBody, providedHexSig, secret)
 
 /**
  * Rejects stale or future-dated webhook timestamps to prevent replay attacks.
+ * Supports both Unix epoch seconds (10 digits) and epoch milliseconds (13 digits, used by Mercado Pago Orders API).
  */
-export function verifyWebhookTimestamp(timestampSec, nowMs = Date.now(), maxSkewSec = 300) {
-  const ts = Number(timestampSec);
-  if (!Number.isFinite(ts) || ts <= 0) return false;
+export function verifyWebhookTimestamp(timestampRaw, nowMs = Date.now(), maxSkewSec = 300) {
+  const raw = Number(timestampRaw);
+  if (!Number.isFinite(raw) || raw <= 0) return false;
+  const tsSec = raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw);
   const nowSec = Math.floor(nowMs / 1000);
-  if (nowSec - ts > maxSkewSec) return false; // Too old (replay window exceeded)
-  if (ts - nowSec > 60) return false; // Too far in the future
+  if (nowSec - tsSec > maxSkewSec) return false; // Too old (replay window exceeded)
+  if (tsSec - nowSec > 60) return false; // Too far in the future
   return true;
 }
 
