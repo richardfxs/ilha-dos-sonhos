@@ -122,86 +122,70 @@ const oceanFill = new THREE.DirectionalLight(0x6ad8e8, 0.52);
 oceanFill.position.set(34, 16, -28);
 scene.add(oceanFill);
 
+function showBootErrorFallback(err) {
+  if (typeof document === 'undefined' || document.getElementById('bootErrorOverlay')) return;
+  const msg = String(err?.message || err || 'Erro inesperado ao inicializar o jogo.');
+  const box = document.createElement('div');
+  box.id = 'bootErrorOverlay';
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,16,30,0.96);color:#f4faff;font-family:system-ui,sans-serif;text-align:center;';
+  box.innerHTML = `<div style="max-width:420px;padding:24px;border-radius:18px;border:1px solid rgba(255,255,255,0.2);background:rgba(10,30,52,0.95);"><h2 style="margin:0 0 8px;font-size:18px;">Não foi possível iniciar o jogo</h2><p style="margin:0 0 14px;font-size:13px;opacity:0.86;">${msg}</p><button type="button" id="bootReloadBtn" style="border:0;border-radius:10px;padding:10px 18px;background:#2bd8cc;color:#05202e;font-weight:800;cursor:pointer;">Tentar novamente</button></div>`;
+  document.body.appendChild(box);
+  box.querySelector('#bootReloadBtn')?.addEventListener('click', () => window.location.reload());
+}
+
 function applyGraphicsSettings(settings) {
-  currentSettings = { ...currentSettings, ...settings };
-  const q = ['low', 'medium', 'high', 'ultra'].includes(currentSettings.quality)
-    ? currentSettings.quality
-    : 'medium';
-  currentSettings.quality = q;
+  try {
+    currentSettings = { ...currentSettings, ...(settings && typeof settings === 'object' ? settings : {}) };
+    const q = ['low', 'medium', 'high', 'ultra'].includes(currentSettings.quality)
+      ? currentSettings.quality
+      : 'medium';
+    currentSettings.quality = q;
 
-  const maxTexSize = renderer.capabilities?.maxTextureSize || 2048;
-  const presets = {
-    low: {
-      maxDpr: 1.0,
-      shadows: false,
-      shadowSize: 1024,
-      fogNear: 115,
-      fogFar: 280,
-      camFar: 460,
-      oceanFill: 0.38,
-      exposure: 1.08,
-    },
-    medium: {
-      maxDpr: 1.35,
-      shadows: true,
-      shadowSize: 1024,
-      fogNear: 145,
-      fogFar: 350,
-      camFar: 560,
-      oceanFill: 0.5,
-      exposure: 1.12,
-    },
-    high: {
-      maxDpr: isMobile ? 1.65 : 1.85,
-      shadows: true,
-      shadowSize: Math.min(2048, maxTexSize),
-      fogNear: 175,
-      fogFar: 430,
-      camFar: 680,
-      oceanFill: 0.62,
-      exposure: 1.15,
-    },
-    ultra: {
-      maxDpr: Math.min(devicePixelRatio || 1, 2.0),
-      shadows: true,
-      shadowSize: Math.min(isMobile ? 2048 : 4096, maxTexSize),
-      fogNear: 210,
-      fogFar: 520,
-      camFar: 820,
-      oceanFill: 0.72,
-      exposure: 1.18,
-    },
-  };
-  const cfg = presets[q];
-  const resScale = Number(currentSettings.resolutionScale) || 1.0;
-  const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio || 1, cfg.maxDpr) * resScale);
+    const maxTexSize = renderer.capabilities?.maxTextureSize || 2048;
+    const presets = {
+      low: { maxDpr: 1.0, shadows: false, shadowSize: 1024, fogNear: 115, fogFar: 280, camFar: 460, oceanFill: 0.38, exposure: 1.08 },
+      medium: { maxDpr: 1.35, shadows: true, shadowSize: 1024, fogNear: 145, fogFar: 350, camFar: 560, oceanFill: 0.5, exposure: 1.12 },
+      high: { maxDpr: isMobile ? 1.65 : 1.85, shadows: true, shadowSize: Math.min(2048, maxTexSize), fogNear: 175, fogFar: 430, camFar: 680, oceanFill: 0.62, exposure: 1.15 },
+      ultra: { maxDpr: Math.min(devicePixelRatio || 1, 2.0), shadows: true, shadowSize: Math.min(isMobile ? 2048 : 4096, maxTexSize), fogNear: 210, fogFar: 520, camFar: 820, oceanFill: 0.72, exposure: 1.18 },
+    };
+    const cfg = presets[q];
+    const parsedScale = Number(currentSettings.resolutionScale);
+    const resScale = Number.isFinite(parsedScale) && parsedScale >= 0.5 && parsedScale <= 1.25 ? parsedScale : 1.0;
+    currentSettings.resolutionScale = resScale;
+    const effectiveDpr = Math.max(0.65, Math.min(devicePixelRatio || 1, cfg.maxDpr) * resScale);
 
-  renderer.setPixelRatio(effectiveDpr);
-  renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMappingExposure = cfg.exposure;
+    renderer.setPixelRatio(effectiveDpr);
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.toneMappingExposure = cfg.exposure;
 
-  renderer.shadowMap.enabled = cfg.shadows;
-  sun.castShadow = cfg.shadows;
-  if (cfg.shadows && (sun.shadow.mapSize.width !== cfg.shadowSize || sun.shadow.mapSize.height !== cfg.shadowSize)) {
-    if (sun.shadow.map) {
-      sun.shadow.map.dispose();
-      sun.shadow.map = null;
+    renderer.shadowMap.enabled = cfg.shadows;
+    sun.castShadow = cfg.shadows;
+    if (cfg.shadows && (sun.shadow.mapSize.width !== cfg.shadowSize || sun.shadow.mapSize.height !== cfg.shadowSize)) {
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+      sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+      sun.shadow.needsUpdate = true;
     }
-    sun.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
-    sun.shadow.needsUpdate = true;
-  }
 
-  oceanFill.intensity = cfg.oceanFill;
-  if (scene.fog) {
-    scene.fog.near = cfg.fogNear;
-    scene.fog.far = cfg.fogFar;
-  }
-  if (typeof camera !== 'undefined' && camera) {
+    oceanFill.intensity = cfg.oceanFill;
+    if (scene.fog) {
+      scene.fog.near = cfg.fogNear;
+      scene.fog.far = cfg.fogFar;
+    }
     camera.far = cfg.camFar;
     camera.updateProjectionMatrix();
+  } catch (err) {
+    console.warn('Falha ao aplicar configurações gráficas; recuperando padrão seguro:', err);
+    currentSettings.quality = 'medium';
+    currentSettings.resolutionScale = 0.85;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.25));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = false;
+    sun.castShadow = false;
   }
 }
-applyGraphicsSettings(currentSettings);
 
 // Shared Contact AO Decal
 function createContactAOMaterial() {
@@ -225,6 +209,7 @@ const contactAOMat = createContactAOMaterial();
 // 3. CAMERA (STARTS ON SMALLEST ISLAND: ILHOTA JARDIM + OPTIONAL CINEMATIC FOLLOW!)
 const starterIsland = ISLANDS[0];
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.4, 680);
+applyGraphicsSettings(currentSettings);
 const camState = {
   target: new THREE.Vector3(...starterIsland.target),
   desiredTarget: new THREE.Vector3(...starterIsland.target),
@@ -2156,4 +2141,7 @@ buildArchipelago().then(() => {
       });
     }
   }).catch(() => {});
+}).catch((err) => {
+  console.error('Erro fatal na inicialização de Ilha dos Sonhos:', err);
+  showBootErrorFallback(err);
 });
