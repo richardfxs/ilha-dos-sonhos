@@ -113,6 +113,9 @@
                 <small>CAIXA</small>
                 <strong>R$ <span id="money">2.200</span></strong>
               </div>
+              <button type="button" class="wallet-shop-btn" id="openStoreBtn" title="Loja de Moedas" aria-label="Abrir Loja de Moedas">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
             </div>
             <button type="button" class="hud-gear-btn" id="inGameMenuBtn" title="Menu e Configurações (Esc)" aria-label="Abrir menu e configurações">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -164,6 +167,34 @@
           </button>
         </div>
         <div class="modal-body" id="imBody"></div>
+      </aside>
+
+      <!-- COIN STORE MODAL -->
+      <aside class="detail-modal store-modal" id="storeModal" aria-hidden="true" aria-label="Loja de Moedas">
+        <div class="modal-head">
+          <div>
+            <span class="panel-kicker">LOJA OFICIAL • MOEDA ÚNICA (R$)</span>
+            <b>Pacotes de Moedas</b>
+          </div>
+          <button type="button" class="panel-close" id="closeStoreModal" aria-label="Fechar loja de moedas">
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="modal-body" id="storeModalBody"></div>
+      </aside>
+
+      <!-- VOLUNTARY REWARDED AD OFFER MODAL -->
+      <aside class="detail-modal ad-offer-modal" id="adOfferModal" aria-hidden="true" aria-label="Oportunidade voluntária de moedas">
+        <div class="modal-head">
+          <div>
+            <span class="panel-kicker">EMBARCAÇÃO PREMIADA</span>
+            <b>Bônus Voluntário de Moedas</b>
+          </div>
+          <button type="button" class="panel-close" id="closeAdOfferModal" aria-label="Fechar oferta de moedas">
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="modal-body" id="adOfferModalBody"></div>
       </aside>
 
       <!-- RIGHT CAMERA TOOLS -->

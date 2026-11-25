@@ -1012,3 +1012,241 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 }
 
 /* Portrait mobile helper */
+
+
+/* ============================================================================
+   MONETIZATION PREPARATION: COIN STORE, WALLET & VOLUNTARY BOAT AD INDICATOR
+   ============================================================================ */
+.wallet-shop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  border: 1px solid rgba(255, 211, 91, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(145deg, #ffd15b, #e89b24);
+  color: #16120a;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+.wallet-shop-btn:hover { transform: scale(1.08); filter: brightness(1.06); }
+.wallet-shop-btn:active { transform: scale(0.96); }
+.wallet-shop-btn svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2.8; fill: none; stroke-linecap: round; }
+
+/* Golden Voluntary Boat Ad Balloon (zero heavy 3D meshes!) */
+.world-balloon.sev-ad-offer .wb-badge {
+  background: linear-gradient(145deg, #ffe27a, #e2961d);
+  border-color: rgba(255, 247, 212, 0.92);
+  color: #1f1403;
+  box-shadow: 0 6px 20px rgba(242, 168, 36, 0.52), 0 0 0 2px rgba(255, 226, 122, 0.3);
+}
+.world-balloon.sev-ad-offer .wb-tip {
+  border-top-color: #e2961d;
+}
+
+/* Coin Store Modal */
+.detail-modal.store-modal {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px);
+}
+.store-status-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 28, 44, 0.78);
+  margin-bottom: 10px;
+}
+.store-status-banner.tone-warn { border-color: rgba(255, 193, 74, 0.5); background: rgba(74, 50, 12, 0.55); }
+.store-status-banner.tone-err { border-color: rgba(255, 92, 112, 0.55); background: rgba(76, 18, 28, 0.55); }
+.store-status-banner.tone-ok { border-color: rgba(66, 216, 164, 0.5); background: rgba(14, 58, 44, 0.55); }
+.store-status-banner.tone-info { border-color: rgba(88, 180, 255, 0.5); background: rgba(16, 44, 72, 0.55); }
+.store-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.store-status-pill,
+.store-channel-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #eef6ff;
+}
+.store-status-banner strong { display: block; font-size: 13px; color: #fff; margin-bottom: 2px; }
+.store-status-banner p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #cde0ef; }
+
+.store-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.store-balance-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(9, 21, 35, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.store-balance-box small { display: block; font-size: 9.5px; letter-spacing: 0.07em; color: #95b8d1; font-weight: 800; }
+.store-balance-box strong { font-size: 15px; color: #ffe07c; font-weight: 900; }
+
+.store-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.store-pack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(16, 36, 56, 0.88), rgba(9, 22, 36, 0.94));
+  border: 1px solid rgba(255, 211, 91, 0.24);
+}
+.store-pack-badge {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  font-size: 9px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 209, 91, 0.22);
+  color: #ffd966;
+  border: 1px solid rgba(255, 209, 91, 0.45);
+}
+.store-pack-head strong { display: block; font-size: 13.5px; color: #fff; }
+.store-pack-coins { display: block; font-size: 16px; font-weight: 900; color: #ffe07c; margin-top: 2px; }
+.store-pack-desc { margin: 5px 0 8px; font-size: 11px; color: #b5cfe2; line-height: 1.35; }
+.store-pack-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.store-pack-price { font-size: 13.5px; font-weight: 900; color: #fff; }
+.store-buy-btn {
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #ffd15b, #e89b24);
+  color: #1c1304;
+  cursor: pointer;
+}
+.store-buy-btn:disabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: #9ab3c7;
+  cursor: not-allowed;
+}
+
+.store-recovery-box {
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(8, 18, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 8px;
+}
+.store-recovery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.store-recovery-head b { display: block; font-size: 12px; color: #fff; }
+.store-recovery-head small { display: block; font-size: 10.5px; color: #9dbbd0; }
+.store-secondary-btn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.08);
+  color: #eaf5ff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.store-tx-title { display: block; font-size: 9.5px; font-weight: 800; letter-spacing: 0.07em; color: #8cb0ca; margin-bottom: 4px; }
+.store-tx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.store-tx-list li { display: flex; justify-content: space-between; font-size: 11px; color: #d6e7f4; }
+.store-tx-list strong.pos { color: #5ef0b1; }
+.store-tx-list strong.neg { color: #ff8e9e; }
+.store-empty-note { margin: 0; font-size: 11px; color: #8eafc7; }
+.store-legal-foot { margin: 0; font-size: 10.5px; color: #92b2ca; line-height: 1.4; }
+
+/* Voluntary Rewarded Ad Offer Modal */
+.detail-modal.ad-offer-modal { width: min(400px, calc(100vw - 24px)); }
+.ad-offer-hero { text-align: center; padding: 6px 4px 10px; }
+.ad-offer-kicker { font-size: 10px; font-weight: 900; letter-spacing: 0.1em; color: #ffd966; }
+.ad-offer-reward { font-size: 30px; font-weight: 900; color: #ffe07c; line-height: 1.15; margin: 4px 0 6px; }
+.ad-offer-sub { margin: 0; font-size: 12px; color: #cde0ef; line-height: 1.45; }
+.ad-offer-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ad-offer-stats > div {
+  text-align: center;
+  padding: 7px 6px;
+  border-radius: 9px;
+  background: rgba(8, 20, 34, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ad-offer-stats small { display: block; font-size: 9px; font-weight: 800; color: #8fb4cf; }
+.ad-offer-stats strong { font-size: 12px; color: #fff; }
+.ad-offer-status {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  background: rgba(255, 209, 91, 0.12);
+  border: 1px solid rgba(255, 209, 91, 0.3);
+  color: #ffe8a3;
+}
+.ad-offer-actions { display: flex; gap: 8px; }
+.ad-watch-btn {
+  flex: 1;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #ffd15b, #e89b24);
+  color: #1c1304;
+  cursor: pointer;
+}
+.ad-watch-btn:disabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: #9ab3c7;
+  cursor: not-allowed;
+}
+.ad-decline-btn {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.06);
+  color: #dcebf7;
+  cursor: pointer;
+}
+
+@media (max-height: 500px), (max-width: 680px) {
+  .wallet-shop-btn { width: 19px; height: 19px; margin-left: 2px; }
+  .wallet-shop-btn svg { width: 11px; height: 11px; }
+  .store-packs-grid { gap: 6px; }
+  .store-pack-card { padding: 8px 9px; }
+  .store-pack-coins { font-size: 14px; }
+}

@@ -29,6 +29,8 @@ function createDefaultSaveData() {
     employees: [],
     claimedMissions: [],
     claimedTransactions: [],
+    appliedServerTxIds: [],
+    serverConfirmedCredits: 0,
     ledger: [],
     tutorial: {
       step: 0,
@@ -179,6 +181,12 @@ export function createSaveManager(storage = globalThis.localStorage) {
     }
     if (Array.isArray(raw.claimedTransactions)) {
       base.claimedTransactions = Array.from(new Set(raw.claimedTransactions.filter((id) => typeof id === 'string')));
+    }
+    if (Array.isArray(raw.appliedServerTxIds)) {
+      base.appliedServerTxIds = Array.from(new Set(raw.appliedServerTxIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+    }
+    if (typeof raw.serverConfirmedCredits === 'number' && Number.isFinite(raw.serverConfirmedCredits)) {
+      base.serverConfirmedCredits = Math.max(0, Math.floor(raw.serverConfirmedCredits));
     }
     if (Array.isArray(raw.ledger)) {
       base.ledger = raw.ledger

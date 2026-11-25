@@ -41,6 +41,9 @@ import {
 import { bindAppLifecycle, isAndroidBrowser, isCapacitorAndroid, openExternalDownload } from './platform/platform.js';
 import { checkForOfficialUpdate } from './platform/updater.js';
 import { showDiscreetUpdatePopup } from './platform/updatePopup.js';
+import { createWalletService } from './monetization/wallet.js';
+import { createStoreModalController } from './monetization/storeModal.js';
+import { createBoatRewardedAdSystem } from './monetization/boatRewardedAds.js';
 import './style.css';
 
 const saveManager = createSaveManager();
@@ -317,6 +320,8 @@ const gameState = {
   missions: ADMIN_MISSIONS.map((m) => ({ ...m, claimed: false })),
   ledger: [], // [{ time, label, amount, txId? }]
   claimedTransactions: new Set(),
+  appliedServerTxIds: new Set(),
+  serverConfirmedCredits: 0,
   tutorial: {
     step: 0,
     completed: false,
@@ -407,6 +412,46 @@ const eventManager = createEventManager(scene, overlayLayer, {
       onClick: () => openBoatModal(boat),
     });
   },
+});
+
+// Safe-mode Monetization Preparation: Recoverable Wallet, Coin Store & Voluntary Boat Ads
+const walletService = createWalletService({
+  onApplyConfirmedCredit: ({ serverTxId, coinsDelta, label }) => {
+    gameState.money = Math.max(0, gameState.money + coinsDelta);
+    gameState.serverConfirmedCredits = Math.max(0, gameState.serverConfirmedCredits + coinsDelta);
+    logTransaction(label, coinsDelta, serverTxId);
+    recalculateEconomy();
+    renderActiveTab();
+    saveState();
+  },
+});
+
+const storeModal = createStoreModalController({
+  modalEl: document.querySelector('#storeModal'),
+  bodyEl: document.querySelector('#storeModalBody'),
+  closeBtnEl: document.querySelector('#closeStoreModal'),
+  walletService,
+  getLocalBalance: () => gameState.money,
+  getServerConfirmedCredits: () => gameState.serverConfirmedCredits,
+  onNotify: (msg) => showToast(msg),
+});
+
+document.querySelector('#openStoreBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeAllModals();
+  storeModal.open();
+});
+
+const boatRewardedAds = createBoatRewardedAdSystem({
+  overlayLayer,
+  modalEl: document.querySelector('#adOfferModal'),
+  bodyEl: document.querySelector('#adOfferModalBody'),
+  closeBtnEl: document.querySelector('#closeAdOfferModal'),
+  getCruisingBoats: () => world.getCruisingBoats(),
+  getActiveMaritimeEventBoatId: () => eventManager.getActiveBoat()?.id || null,
+  getUnlockedIslandCount: () => gameState.unlockedRegions.size,
+  getSatisfaction: () => gameState.satisfaction,
+  onNotify: (msg) => showToast(msg),
 });
 
 const thiefSystem = createThiefSystem(scene, pathSystem, overlayLayer, {
@@ -724,6 +769,8 @@ function saveState() {
     employees: gameState.employees.map(({ uid, roleId, islandId }) => ({ uid, roleId, islandId })),
     claimedMissions: gameState.missions.filter((m) => m.claimed).map((m) => m.id),
     claimedTransactions: Array.from(gameState.claimedTransactions),
+    appliedServerTxIds: Array.from(gameState.appliedServerTxIds),
+    serverConfirmedCredits: gameState.serverConfirmedCredits,
     ledger: gameState.ledger.slice(0, 40),
     tutorial: { ...gameState.tutorial },
     eventsResolved: gameState.eventsResolved,
@@ -767,6 +814,9 @@ function startSlotSession(slot) {
   gameState.employees = [];
   gameState.ledger = Array.isArray(data.ledger) ? data.ledger.map((item) => ({ ...item })) : [];
   gameState.claimedTransactions = new Set(Array.isArray(data.claimedTransactions) ? data.claimedTransactions : []);
+  gameState.appliedServerTxIds = new Set(Array.isArray(data.appliedServerTxIds) ? data.appliedServerTxIds : []);
+  gameState.serverConfirmedCredits = Math.max(0, Math.floor(Number(data.serverConfirmedCredits) || 0));
+  boatRewardedAds.reset();
   gameState.eventsResolved = Number(data.eventsResolved) || 0;
   gameState.boatEventsHandled = Number(data.boatEventsHandled) || 0;
   gameState.thievesCaught = Number(data.thievesCaught) || 0;
@@ -1094,6 +1144,8 @@ function closeAllModals() {
     m.classList.remove('open');
     m.setAttribute('aria-hidden', 'true');
   }
+  storeModal.close();
+  boatRewardedAds.closeOfferModal();
 }
 
 function openEntityModal(entity) {
@@ -1964,7 +2016,9 @@ document.querySelector('#homeView').addEventListener('click', () => focusRegion(
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    const anyModalOpen = [entityModal, boatModal, islandModal].some((m) => m.classList.contains('open'));
+    const anyModalOpen = [entityModal, boatModal, islandModal].some((m) => m.classList.contains('open'))
+      || storeModal.isOpen()
+      || document.querySelector('#adOfferModal')?.classList.contains('open');
     if (anyModalOpen) {
       closeAllModals();
     } else if (introMenu.isPlaying()) {
@@ -2095,8 +2149,9 @@ function animate(now) {
     for (const m of bridges) applyModelVisualState(m, 1, nf);
   }
 
-  // Update 3D-projected balloons, thief NPC, Grand Ships, dirty-checked bridges & throttled lock pins
+  // Update 3D-projected balloons, voluntary boat ad indicator, thief NPC, Grand Ships, dirty-checked bridges & throttled lock pins
   eventManager.update(dt, time, camera, cachedViewportW, cachedViewportH);
+  boatRewardedAds.update(dt, camera, cachedViewportW, cachedViewportH);
   thiefSystem.update(dt, time, camera, cachedViewportW, cachedViewportH);
   shipVoyage.update(dt, time, nf);
   centralLiner.update(dt, time, nf);

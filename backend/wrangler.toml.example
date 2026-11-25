@@ -1,0 +1,20 @@
+# Template de configuração Cloudflare Workers + D1 — Ilha dos Sonhos
+# Copie para wrangler.toml somente quando o proprietário autorizar o provisionamento.
+# NUNCA coloque segredos neste arquivo — use `wrangler secret put`.
+
+name = "ilha-dos-sonhos-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ENVIRONMENT = "safe_preparation"
+ALLOWED_ORIGINS = "https://ilhadossonhos.online"
+GOOGLE_PLAY_BILLING_ENABLED = "false"
+WEB_PAYMENTS_ENABLED = "false"
+ADMOB_SSV_ENABLED = "false"
+
+# Descomente e preencha após criar o banco com `wrangler d1 create ilha-dos-sonhos-monetization`
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "ilha-dos-sonhos-monetization"
+# database_id = "<SUBSTITUIR_APOS_CRIACAO_D1>"
