@@ -1,0 +1,51 @@
+# Configuração Cloudflare Workers + D1 — Ilha dos Sonhos (Ambiente STAGING Provisionado)
+# Segredos DEVEM ser configurados exclusivamente via `npx.cmd wrangler secret put --env staging`.
+# Produção permanece bloqueada e sem recursos criados.
+
+name = "ilha-dos-sonhos-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[observability]
+enabled = true
+
+# ============================================================================
+# AMBIENTE 1: HOMOLOGAÇÃO / STAGING (Mercado Pago Sandbox + Resend OTP)
+# ============================================================================
+[env.staging]
+name = "ilha-dos-sonhos-api-staging"
+workers_dev = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+ALLOWED_ORIGINS = "https://ilhadossonhos.online"
+MERCADO_PAGO_MODE = "sandbox"
+WEB_PAYMENTS_ENABLED = "false"
+RESEND_DOMAIN_VERIFIED = "false"
+RESEND_FROM_EMAIL = ""
+GOOGLE_PLAY_BILLING_ENABLED = "false"
+ADMOB_SSV_ENABLED = "false"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "ilha-dos-sonhos-monetization-staging"
+database_id = "d076e8e0-685e-49a7-9840-d679c2b5bb34"
+migrations_dir = "migrations"
+
+# ============================================================================
+# AMBIENTE 2: PRODUÇÃO (BLOQUEADO — NÃO CRIAR NEM PUBLICAR)
+# ============================================================================
+[env.production]
+name = "ilha-dos-sonhos-api-prod"
+workers_dev = false
+
+[env.production.vars]
+ENVIRONMENT = "production"
+ALLOWED_ORIGINS = "https://ilhadossonhos.online"
+MERCADO_PAGO_MODE = "disabled"
+WEB_PAYMENTS_ENABLED = "false"
+RESEND_DOMAIN_VERIFIED = "false"
+RESEND_FROM_EMAIL = ""
+GOOGLE_PLAY_BILLING_ENABLED = "false"
+ADMOB_SSV_ENABLED = "false"
