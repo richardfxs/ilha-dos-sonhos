@@ -5,7 +5,14 @@
 
 import { APPROVED_AD_RULES, APPROVED_PACKS } from './config/commercial.js';
 import { createRateLimiter } from './modules/security.js';
-import { handleIdentityLinkRequest, handleIdentityRecoverRequest } from './modules/identity.js';
+import {
+  handleIdentityLinkRequest,
+  handleIdentityRecoverRequest,
+  handleOtpRequest,
+  handleOtpVerify,
+  handleSessionRevoke,
+  handleSlotLink,
+} from './modules/identity.js';
 import { handleWalletReconcileRequest, handleWalletStatusRequest } from './modules/wallet.js';
 import { handleGooglePlayRtdnWebhook, handleGooglePlayVerify } from './modules/googlePlayBilling.js';
 import { handleWebCheckoutCreate, handleWebPaymentWebhook } from './modules/webPayments.js';
@@ -62,6 +69,8 @@ export default {
         ok: true,
         service: 'ilha-dos-sonhos-monetization-api',
         environment: env?.ENVIRONMENT || 'safe_preparation',
+        mercadoPagoMode: env?.MERCADO_PAGO_MODE || 'disabled',
+        d1Bound: Boolean(env?.DB),
         providers: {
           googlePlayBilling: env?.GOOGLE_PLAY_BILLING_ENABLED === 'true',
           webPayments: env?.WEB_PAYMENTS_ENABLED === 'true',
@@ -83,6 +92,18 @@ export default {
       });
     }
 
+    if (request.method === 'POST' && path === '/v1/identity/otp/request') {
+      return handleOtpRequest(request, env, jsonResponse);
+    }
+    if (request.method === 'POST' && path === '/v1/identity/otp/verify') {
+      return handleOtpVerify(request, env, jsonResponse);
+    }
+    if (request.method === 'POST' && path === '/v1/identity/session/revoke') {
+      return handleSessionRevoke(request, env, jsonResponse);
+    }
+    if (request.method === 'POST' && path === '/v1/identity/slots/link') {
+      return handleSlotLink(request, env, jsonResponse);
+    }
     if (request.method === 'POST' && path === '/v1/identity/link') {
       return handleIdentityLinkRequest(request, env, jsonResponse);
     }

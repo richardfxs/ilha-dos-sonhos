@@ -21,6 +21,16 @@ import { APPROVED_PACKS, APPROVED_AD_RULES } from '../backend/src/config/commerc
 import { evaluateRewardedAdGrant } from '../backend/src/modules/adLimits.js';
 import { applyIdempotentTransaction, atomicDebitBalance } from '../backend/src/modules/wallet.js';
 import {
+  createMercadoPagoPreference,
+  processMercadoPagoWebhook,
+} from '../backend/src/modules/mercadoPago.js';
+import {
+  handleOtpRequest,
+  handleOtpVerify,
+  handleSessionRevoke,
+  handleSlotLink,
+} from '../backend/src/modules/identity.js';
+import {
   signSessionToken,
   verifySessionToken,
   verifyHmacSha256Signature,
@@ -38,6 +48,10 @@ function createMockD1() {
   const walletTransactions = []; // enforces UNIQUE(idempotency_key) & UNIQUE(provider, provider_tx_id, tx_type)
   const walletAccounts = new Map(); // player_id -> { confirmed_credits_total, spent_total, refunded_total, available_balance, updated_at }
   const playerSessions = new Map(); // session_id -> { id, player_id, token_hash, expires_at, revoked_at }
+  const purchaseOrders = new Map(); // order_id -> order row
+  const players = new Map(); // recovery_subject_hash -> player row
+  const otpChallenges = new Map(); // challenge_id -> challenge row
+  const slotLinks = new Map(); // `${player_id}:${slot_id}` -> link row
 
   function prepare(sql) {
     const clean = sql.replace(/\s+/g, ' ').trim();
@@ -45,6 +59,74 @@ function createMockD1() {
       bind(...args) {
         return {
           async run() {
+            if (clean.startsWith('INSERT INTO auth_otp_challenges')) {
+              const [id, email_hash, account_hint, code_hash, channel, max_attempts, expires_at, created_at] = args;
+              otpChallenges.set(id, { id, email_hash, account_hint, code_hash, channel, attempts: 0, max_attempts, expires_at, used_at: null, created_at });
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('UPDATE auth_otp_challenges SET attempts = attempts + 1')) {
+              const c = otpChallenges.get(args[0]);
+              if (c) c.attempts++;
+              return { meta: { changes: c ? 1 : 0 } };
+            }
+            if (clean.startsWith('UPDATE auth_otp_challenges SET used_at = ? WHERE id = ? AND used_at IS NULL')) {
+              const [used_at, id] = args;
+              const c = otpChallenges.get(id);
+              if (!c || c.used_at !== null) return { meta: { changes: 0 } };
+              c.used_at = used_at;
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('INSERT INTO players')) {
+              const [id, recovery_subject_hash, account_hint, created_at, updated_at] = args;
+              players.set(recovery_subject_hash, { id, recovery_provider: 'email_magic_link', recovery_subject_hash, account_hint, created_at, updated_at });
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('INSERT INTO player_sessions')) {
+              const [id, player_id, device_label, channel, token_hash, expires_at, created_at] = args;
+              playerSessions.set(id, { id, player_id, device_label, channel, token_hash, expires_at, revoked_at: null, created_at });
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('UPDATE player_sessions SET revoked_at = ?')) {
+              const [revoked_at, id, player_id] = args;
+              const s = playerSessions.get(id);
+              if (!s || s.player_id !== player_id) return { meta: { changes: 0 } };
+              s.revoked_at = revoked_at;
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('INSERT OR IGNORE INTO player_slot_links')) {
+              const [player_id, slot_id, slot_label, channel, linked_at] = args;
+              const k = `${player_id}:${slot_id}`;
+              if (slotLinks.has(k)) return { meta: { changes: 0 } };
+              slotLinks.set(k, { player_id, slot_id, slot_label, channel, linked_at });
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('INSERT INTO purchase_orders')) {
+              const [id, player_id, pack_id, target_slot_id, coins_expected, price_brl_cents, created_at, updated_at] = args;
+              purchaseOrders.set(id, {
+                id,
+                player_id,
+                channel: 'web_game',
+                provider: 'web_checkout',
+                pack_id,
+                target_slot_id,
+                coins_expected,
+                price_brl_cents,
+                provider_order_id: null,
+                status: 'created',
+                created_at,
+                updated_at,
+              });
+              return { meta: { changes: 1 } };
+            }
+            if (clean.startsWith('UPDATE purchase_orders SET status = ?')) {
+              const [status, provider_order_id, updated_at, id] = args;
+              const ord = purchaseOrders.get(id);
+              if (!ord) return { meta: { changes: 0 } };
+              ord.status = status;
+              ord.provider_order_id = provider_order_id;
+              ord.updated_at = updated_at;
+              return { meta: { changes: 1 } };
+            }
             if (clean.startsWith('INSERT OR IGNORE INTO wallet_transactions')) {
               const [id, player_id, idempotency_key, provider, provider_tx_id, tx_type, status, coins_delta, target_slot_id, label, metadata_json, created_at] = args;
               const dup = walletTransactions.some(
@@ -90,6 +172,18 @@ function createMockD1() {
             throw new Error(`Unhandled mock D1 run SQL: ${clean}`);
           },
           async first() {
+            if (clean.includes('FROM auth_otp_challenges WHERE id = ?')) {
+              return otpChallenges.get(args[0]) || null;
+            }
+            if (clean.includes('FROM players WHERE recovery_subject_hash = ?')) {
+              return players.get(args[0]) || null;
+            }
+            if (clean.includes('FROM purchase_orders WHERE id = ?')) {
+              return purchaseOrders.get(args[0]) || null;
+            }
+            if (clean.includes("FROM wallet_transactions WHERE provider = 'web_checkout' AND provider_tx_id = ?")) {
+              return walletTransactions.find((t) => t.provider === 'web_checkout' && t.provider_tx_id === args[0] && t.tx_type === 'purchase') || null;
+            }
             if (clean.includes('FROM wallet_transactions WHERE idempotency_key = ? OR')) {
               const [idem, prov, ptx, ttype] = args;
               return walletTransactions.find((t) => t.idempotency_key === idem || (t.provider === prov && t.provider_tx_id === ptx && t.tx_type === ttype)) || null;
@@ -131,7 +225,7 @@ function createMockD1() {
     };
   }
 
-  return { prepare, _walletAccounts: walletAccounts, _walletTransactions: walletTransactions, _playerSessions: playerSessions };
+  return { prepare, _walletAccounts: walletAccounts, _walletTransactions: walletTransactions, _playerSessions: playerSessions, _purchaseOrders: purchaseOrders };
 }
 
 let passed = 0;
@@ -356,17 +450,25 @@ await test('Webhooks reject invalid HMAC signatures, stale timestamps and tamper
   assert.equal(verifyWebhookTimestamp(nowSec - 400), false);
   assert.equal(verifyWebhookTimestamp(nowSec), true);
 
-  // Invalid HMAC signature rejected by Worker endpoint with 401
+  // Invalid Mercado Pago x-signature rejected by Worker endpoint with 401
   const badWebRes = await workerEntry.fetch(
-    new Request('https://api.ilhadossonhos.online/v1/webhooks/web/payments', {
+    new Request('https://api.ilhadossonhos.online/v1/webhooks/web/payments?data.id=12345&type=payment', {
       method: 'POST',
       headers: {
-        'x-webhook-timestamp': String(nowSec),
-        'x-webhook-signature': '0'.repeat(64),
+        'x-request-id': 'req_bad_1',
+        'x-signature': `ts=${nowSec},v1=${'0'.repeat(64)}`,
       },
       body: rawBody,
     }),
-    { WEB_PAYMENTS_ENABLED: 'true', WEB_PAYMENT_WEBHOOK_SECRET: secret, DISABLE_RATE_LIMIT: 'true' },
+    {
+      ENVIRONMENT: 'staging',
+      MERCADO_PAGO_MODE: 'sandbox',
+      WEB_PAYMENTS_ENABLED: 'true',
+      MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock',
+      MERCADO_PAGO_WEBHOOK_SECRET: secret,
+      DB: createMockD1(),
+      DISABLE_RATE_LIMIT: 'true',
+    },
   );
   assert.equal(badWebRes.status, 401);
   assert.equal(await verifyHmacSha256Signature(rawBody, 'deadbeef', secret), false);
@@ -507,4 +609,460 @@ await test('Direct APK never enables Play Billing; website has no invented conta
   assert.equal(/adsbygoogle|pagead2\.googlesyndication/i.test(gameHtml), false, 'Game HTML must never include AdSense');
 });
 
-console.log(`\nAll ${passed} security, concurrency & monetization integrity tests PASSED!`);
+// =========================================================================
+// PHASE 2A — MERCADO PAGO (LOCAL ISOLATED UNIT TESTS ONLY — NO REAL PAYMENTS)
+// =========================================================================
+async function signMpManifest(dataId, requestId, ts, secret) {
+  const manifest = `id:${String(dataId).toLowerCase()};request-id:${requestId};ts:${ts};`;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(manifest)));
+  const hex = Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `ts=${ts},v1=${hex}`;
+}
+
+const jsonResp = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+await test('[LOCAL TEST] Production/Staging isolation blocks production env, non-sandbox mode, APP_USR tokens & missing D1', async () => {
+  const req = new Request('https://api.ilhadossonhos.online/v1/billing/web/checkout', { method: 'POST', body: '{}' });
+  const prodRes = await createMercadoPagoPreference(req, {
+    ENVIRONMENT: 'production',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock',
+    DB: createMockD1(),
+  }, jsonResp);
+  assert.equal(prodRes.status, 503);
+  assert.equal((await prodRes.json()).code, 'PRODUCTION_CHECKOUT_LOCKED');
+
+  const appUsrRes = await createMercadoPagoPreference(req, {
+    ENVIRONMENT: 'staging',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-must-never-be-accepted-in-staging',
+    DB: createMockD1(),
+  }, jsonResp);
+  assert.equal(appUsrRes.status, 503);
+  assert.equal((await appUsrRes.json()).code, 'NON_SANDBOX_TOKEN_REJECTED');
+
+  const noDbRes = await createMercadoPagoPreference(req, {
+    ENVIRONMENT: 'staging',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock',
+    DB: null,
+  }, jsonResp);
+  assert.equal(noDbRes.status, 503);
+  assert.equal((await noDbRes.json()).code, 'DB_UNAVAILABLE');
+});
+
+await test('[LOCAL TEST] Client price/coins tampering is rejected (400) before contacting Mercado Pago', async () => {
+  const db = createMockD1();
+  const secret = 'local-staging-session-secret-12345';
+  const nowMs = Date.now();
+  const token = await signSessionToken({ sub: 'player_mp_1', sid: 's_mp_1', exp: nowMs + 60_000 }, secret);
+  db._playerSessions.set('s_mp_1', { id: 's_mp_1', player_id: 'player_mp_1', token_hash: await sha256Hex(token), expires_at: nowMs + 60_000, revoked_at: null });
+
+  let fetchCalled = false;
+  const tamperedReq = new Request('https://api.ilhadossonhos.online/v1/billing/web/checkout', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ packId: 'pack_horizonte_250k', price: 0.01, coins: 9999999 }),
+  });
+  const res = await createMercadoPagoPreference(tamperedReq, {
+    ENVIRONMENT: 'staging',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock',
+    SESSION_SIGNING_SECRET: secret,
+    DB: db,
+  }, jsonResp, { fetchFn: async () => { fetchCalled = true; return new Response('{}'); } });
+
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).code, 'CLIENT_PRICE_TAMPERING_REJECTED');
+  assert.equal(fetchCalled, false);
+});
+
+await test('[LOCAL TEST] Mercado Pago full lifecycle: preference -> pending (0 coins) -> approved (exact coins) -> duplicate webhook -> refund & chargeback', async () => {
+  const db = createMockD1();
+  const sessSecret = 'local-staging-session-secret-12345';
+  const whSecret = 'local-mp-webhook-secret-987654321';
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const token = await signSessionToken({ sub: 'player_mp_2', sid: 's_mp_2', exp: nowMs + 60_000 }, sessSecret);
+  db._playerSessions.set('s_mp_2', { id: 's_mp_2', player_id: 'player_mp_2', token_hash: await sha256Hex(token), expires_at: nowMs + 60_000, revoked_at: null });
+
+  const env = {
+    ENVIRONMENT: 'staging',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock-token',
+    MERCADO_PAGO_WEBHOOK_SECRET: whSecret,
+    SESSION_SIGNING_SECRET: sessSecret,
+    DB: db,
+  };
+
+  // 1. Create preference (server sets exact R$ 11.90 for Maré 35k)
+  let capturedBody = null;
+  const prefRes = await createMercadoPagoPreference(
+    new Request('https://api.ilhadossonhos.online/v1/billing/web/checkout', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ packId: 'pack_mare_35k', targetSlotId: 'slot_main_1' }),
+    }),
+    env,
+    jsonResp,
+    {
+      fetchFn: async (_url, opts) => {
+        capturedBody = JSON.parse(opts.body);
+        return jsonResp({ id: 'pref_test_123', sandbox_init_point: 'https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref_id=pref_test_123' });
+      },
+    },
+  );
+  assert.equal(prefRes.status, 200);
+  const prefJson = await prefRes.json();
+  assert.equal(prefJson.coinsExpected, 35000);
+  assert.equal(capturedBody.items[0].unit_price, 11.9);
+  assert.equal(capturedBody.items[0].currency_id, 'BRL');
+  const orderId = prefJson.orderId;
+
+  // Helper to send signed Mercado Pago webhook
+  async function sendSignedMpWebhook(paymentId, mpPaymentResponse) {
+    const reqId = `req_${paymentId}_${Math.random().toString(16).slice(2, 8)}`;
+    const xSig = await signMpManifest(paymentId, reqId, nowSec, whSecret);
+    return processMercadoPagoWebhook(
+      new Request(`https://api.ilhadossonhos.online/v1/webhooks/web/payments?data.id=${paymentId}&type=payment`, {
+        method: 'POST',
+        headers: { 'x-signature': xSig, 'x-request-id': reqId, 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'payment', data: { id: paymentId } }),
+      }),
+      env,
+      jsonResp,
+      {
+        nowMs,
+        fetchFn: async () => jsonResp(mpPaymentResponse),
+      },
+    );
+  }
+
+  // 2. Pending payment -> NO coins credited
+  const pendRes = await sendSignedMpWebhook('pay_5001', {
+    id: 'pay_5001',
+    status: 'pending',
+    currency_id: 'BRL',
+    transaction_amount: 11.9,
+    external_reference: orderId,
+    metadata: { player_id: 'player_mp_2', pack_id: 'pack_mare_35k' },
+  });
+  assert.equal(pendRes.status, 200);
+  assert.equal((await pendRes.json()).credited, false);
+  assert.equal(db._walletAccounts.get('player_mp_2'), undefined);
+
+  // 3. Approved payment -> Credits 35.000 ONCE
+  const appRes = await sendSignedMpWebhook('pay_5001', {
+    id: 'pay_5001',
+    status: 'approved',
+    currency_id: 'BRL',
+    transaction_amount: 11.9,
+    external_reference: orderId,
+    metadata: { player_id: 'player_mp_2', pack_id: 'pack_mare_35k' },
+  });
+  assert.equal(appRes.status, 200);
+  const appJson = await appRes.json();
+  assert.equal(appJson.credited, true);
+  assert.equal(db._walletAccounts.get('player_mp_2').available_balance, 35000);
+
+  // 4. Repeated approved webhook -> duplicate, balance unchanged!
+  const dupRes = await sendSignedMpWebhook('pay_5001', {
+    id: 'pay_5001',
+    status: 'approved',
+    currency_id: 'BRL',
+    transaction_amount: 11.9,
+    external_reference: orderId,
+    metadata: { player_id: 'player_mp_2', pack_id: 'pack_mare_35k' },
+  });
+  const dupJson = await dupRes.json();
+  assert.equal(dupJson.credited, false);
+  assert.equal(dupJson.duplicate, true);
+  assert.equal(db._walletAccounts.get('player_mp_2').available_balance, 35000);
+
+  // 5. Chargeback / Refund -> Reverses 35.000 ONCE; repeated chargeback does NOT double-subtract!
+  const cb1 = await sendSignedMpWebhook('pay_5001', {
+    id: 'pay_5001',
+    status: 'charged_back',
+    currency_id: 'BRL',
+    transaction_amount: 11.9,
+    external_reference: orderId,
+    metadata: { player_id: 'player_mp_2', pack_id: 'pack_mare_35k' },
+  });
+  assert.equal((await cb1.json()).reversed, true);
+  assert.equal(db._walletAccounts.get('player_mp_2').available_balance, 0);
+
+  const cb2 = await sendSignedMpWebhook('pay_5001', {
+    id: 'pay_5001',
+    status: 'refunded',
+    currency_id: 'BRL',
+    transaction_amount: 11.9,
+    external_reference: orderId,
+    metadata: { player_id: 'player_mp_2', pack_id: 'pack_mare_35k' },
+  });
+  assert.equal((await cb2.json()).reversed, false);
+  assert.equal(db._walletAccounts.get('player_mp_2').available_balance, 0);
+});
+
+await test('[LOCAL TEST] Mercado Pago webhook rejects mismatched player, mismatched amount/currency, invalid signature & MP API outage (502)', async () => {
+  const db = createMockD1();
+  const whSecret = 'local-mp-webhook-secret-987654321';
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
+  db._purchaseOrders.set('ord_guard_1', {
+    id: 'ord_guard_1',
+    player_id: 'player_owner',
+    pack_id: 'pack_brisa_10k',
+    target_slot_id: 'slot_1',
+    coins_expected: 10000,
+    price_brl_cents: 490,
+    status: 'created',
+  });
+
+  const env = {
+    ENVIRONMENT: 'staging',
+    MERCADO_PAGO_MODE: 'sandbox',
+    WEB_PAYMENTS_ENABLED: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'TEST-local-mock',
+    MERCADO_PAGO_WEBHOOK_SECRET: whSecret,
+    DB: db,
+  };
+
+  async function callWh(paymentId, fetchFn, overrideSig = null) {
+    const reqId = `req_${paymentId}`;
+    const xSig = overrideSig ?? await signMpManifest(paymentId, reqId, nowSec, whSecret);
+    return processMercadoPagoWebhook(
+      new Request(`https://api.ilhadossonhos.online/v1/webhooks/web/payments?data.id=${paymentId}&type=payment`, {
+        method: 'POST',
+        headers: { 'x-signature': xSig, 'x-request-id': reqId, 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'payment', data: { id: paymentId } }),
+      }),
+      env,
+      jsonResp,
+      { nowMs, fetchFn },
+    );
+  }
+
+  // Invalid signature -> 401
+  const badSig = await callWh('pay_1', async () => jsonResp({}), `ts=${nowSec},v1=${'0'.repeat(64)}`);
+  assert.equal(badSig.status, 401);
+
+  // Payment from another player -> 403
+  const otherPlayer = await callWh('pay_2', async () => jsonResp({
+    id: 'pay_2', status: 'approved', currency_id: 'BRL', transaction_amount: 4.9,
+    external_reference: 'ord_guard_1', metadata: { player_id: 'attacker_player', pack_id: 'pack_brisa_10k' },
+  }));
+  assert.equal(otherPlayer.status, 403);
+  assert.equal((await otherPlayer.json()).code, 'PLAYER_MISMATCH');
+
+  // Divergent amount or currency -> 422
+  const badAmount = await callWh('pay_3', async () => jsonResp({
+    id: 'pay_3', status: 'approved', currency_id: 'USD', transaction_amount: 1.0,
+    external_reference: 'ord_guard_1', metadata: { player_id: 'player_owner', pack_id: 'pack_brisa_10k' },
+  }));
+  assert.equal(badAmount.status, 422);
+  assert.equal((await badAmount.json()).code, 'AMOUNT_OR_CURRENCY_MISMATCH');
+
+  // Mercado Pago API outage -> 502
+  const mpDown = await callWh('pay_4', async () => { throw new Error('ECONNRESET'); });
+  assert.equal(mpDown.status, 502);
+  assert.equal((await mpDown.json()).code, 'MERCADO_PAGO_UNAVAILABLE');
+
+  // Zero coins credited in all error cases
+  assert.equal(db._walletAccounts.get('player_owner'), undefined);
+});
+
+// =========================================================================
+// PHASE 2A — EMAIL OTP / MAGIC LINK IDENTITY (LOCAL ISOLATED UNIT TESTS)
+// =========================================================================
+await test('[LOCAL TEST] Email OTP fails closed without provider, enforces single-use, expiration, 5-attempt lockout, revocation & cross-device recovery', async () => {
+  const db = createMockD1();
+  const sessSecret = 'local-otp-session-secret-1234567890';
+  const env = { DB: db, SESSION_SIGNING_SECRET: sessSecret, DISABLE_RATE_LIMIT: 'true' };
+  const nowMs = Date.now();
+
+  // 1. Fails closed (503) when no email provider is configured
+  const noProv = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'jogador@example.com', channel: 'android_direct_apk' }),
+    }),
+    env,
+    jsonResp,
+  );
+  assert.equal(noProv.status, 503);
+  assert.equal((await noProv.json()).code, 'EMAIL_PROVIDER_NOT_CONFIGURED');
+
+  // 2. Request OTP with local test delivery stub -> verify single-use -> link slot (no local money migration!)
+  let deliveredOtp = '';
+  const req1 = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'Jogador@Example.com', channel: 'android_direct_apk' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs, sendEmailFn: async ({ otpCode }) => { deliveredOtp = otpCode; } },
+  );
+  assert.equal(req1.status, 200);
+  const req1Json = await req1.json();
+  assert.match(deliveredOtp, /^\d{6}$/);
+  assert.equal(req1Json.accountHint, 'j***@example.com');
+
+  const ver1 = await handleOtpVerify(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId: req1Json.challengeId, code: deliveredOtp, deviceLabel: 'Android APK' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 5000 },
+  );
+  assert.equal(ver1.status, 200);
+  const ver1Json = await ver1.json();
+  assert.equal(ver1Json.recovered, false);
+  assert.ok(ver1Json.sessionToken);
+
+  // Reusing the SAME OTP MUST fail (single-use!)
+  const reuse = await handleOtpVerify(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId: req1Json.challengeId, code: deliveredOtp }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 6000 },
+  );
+  assert.equal(reuse.status, 401);
+  assert.equal((await reuse.json()).code, 'OTP_ALREADY_USED');
+
+  // Link save slot voluntarily -> NEVER migrates local money
+  const linkRes = await handleSlotLink(
+    new Request('https://api.ilhadossonhos.online/v1/identity/slots/link', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ver1Json.sessionToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ slotId: 'slot_legacy_1', slotLabel: 'Arquipélago Principal' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 7000 },
+  );
+  assert.equal(linkRes.status, 200);
+  assert.equal((await linkRes.json()).localBalanceMigrated, false);
+
+  // 3. Brute-force lockout after 5 wrong attempts + expiration test
+  let otp2 = '';
+  const req2 = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'jogador@example.com', channel: 'web_game' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 10_000, sendEmailFn: async ({ otpCode }) => { otp2 = otpCode; } },
+  );
+  const req2Json = await req2.json();
+  const wrongCode = otp2 === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) {
+    const bad = await handleOtpVerify(
+      new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ challengeId: req2Json.challengeId, code: wrongCode }),
+      }),
+      env,
+      jsonResp,
+      { nowMs: nowMs + 11_000 + i * 100 },
+    );
+    assert.equal(bad.status, i === 4 ? 429 : 401);
+  }
+  // Even with the right code after 5 failed attempts, MUST stay locked (429)!
+  const lockedRight = await handleOtpVerify(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId: req2Json.challengeId, code: otp2 }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 12_000 },
+  );
+  assert.equal(lockedRight.status, 429);
+
+  // 4. Recovery on a second device (Web) returns SAME playerId; revoking session blocks access
+  let otp3 = '';
+  const req3 = await handleOtpRequest(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'jogador@example.com', channel: 'web_game' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 20_000, sendEmailFn: async ({ otpCode }) => { otp3 = otpCode; } },
+  );
+  const req3Json = await req3.json();
+  // Expired check (+11 min) -> rejected!
+  const expiredRes = await handleOtpVerify(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId: req3Json.challengeId, code: otp3 }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 20_000 + 11 * 60_000 },
+  );
+  assert.equal(expiredRes.status, 401);
+  assert.equal((await expiredRes.json()).code, 'OTP_EXPIRED');
+
+  // Valid recovery inside 10 min -> returns SAME playerId!
+  const recVer = await handleOtpVerify(
+    new Request('https://api.ilhadossonhos.online/v1/identity/otp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challengeId: req3Json.challengeId, code: otp3, deviceLabel: 'PC Web' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 25_000 },
+  );
+  const recJson = await recVer.json();
+  assert.equal(recJson.recovered, true);
+  assert.equal(recJson.playerId, ver1Json.playerId);
+
+  // Revoke session -> subsequent slot link fails with 401!
+  const revRes = await handleSessionRevoke(
+    new Request('https://api.ilhadossonhos.online/v1/identity/session/revoke', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${recJson.sessionToken}` },
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 30_000 },
+  );
+  assert.equal(revRes.status, 200);
+  const afterRev = await handleSlotLink(
+    new Request('https://api.ilhadossonhos.online/v1/identity/slots/link', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${recJson.sessionToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ slotId: 'slot_2' }),
+    }),
+    env,
+    jsonResp,
+    { nowMs: nowMs + 31_000 },
+  );
+  assert.equal(afterRev.status, 401);
+});
+
+console.log(`\nAll ${passed} security, concurrency, Mercado Pago & Email OTP tests PASSED!`);
