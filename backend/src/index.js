@@ -18,6 +18,7 @@ import { handleWalletReconcileRequest, handleWalletStatusRequest } from './modul
 import { handleGooglePlayRtdnWebhook, handleGooglePlayVerify } from './modules/googlePlayBilling.js';
 import { handleWebCheckoutCreate, handleWebPaymentWebhook } from './modules/webPayments.js';
 import { handleAdmobSsvCallback } from './modules/admobSsv.js';
+import { handleCloudSaves } from './modules/cloudSaves.js';
 
 const ipRateLimiter = createRateLimiter({ maxRequests: 60, windowMs: 60_000 });
 
@@ -111,6 +112,9 @@ export default {
     }
     if (request.method === 'POST' && path === '/v1/identity/recover') {
       return handleIdentityRecoverRequest(request, env, jsonResponse);
+    }
+    if (path === '/v1/saves' || path === '/v1/saves/active' || path.startsWith('/v1/saves/')) {
+      return handleCloudSaves(request, env, jsonResponse);
     }
     if (request.method === 'GET' && path === '/v1/wallet/status') {
       return handleWalletStatusRequest(request, env, jsonResponse);
