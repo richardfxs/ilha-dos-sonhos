@@ -61,7 +61,7 @@ export async function handleCloudSaves(request, env, jsonResponse, { nowMs = Dat
     return jsonResponse({ ok: true, activeSave: parseSave(row) });
   }
 
-  const singleMatch = path.match(/^\\/v1\\/saves\\/([^/]+)$/);
+  const singleMatch = path.match(/^\/v1\/saves\/([^/]+)$/);
   if (request.method === 'GET' && singleMatch && singleMatch[1] !== 'active') {
     const row = await ownedSave(env, playerId, decodeURIComponent(singleMatch[1]));
     if (!row) return jsonResponse({ ok: false, code: 'CLOUD_SAVE_NOT_FOUND' }, 404);
