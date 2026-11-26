@@ -242,7 +242,18 @@ export function createCloudSaveService({
     const localRefEntry = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSave.id);
     if (localRefEntry) {
       const [localSlotId, ref] = localRefEntry;
-      const localSlot = saveManager.getSlotById(localSlotId);
+      let localSlot = saveManager.getSlotById(localSlotId);
+      if (!localSlot) {
+        // The browser's local save store may have been cleared while the account reference survived.
+        // Rebuild the local mirror from the authenticated cloud copy instead of blocking Continue.
+        localSlot = saveManager.createNewSlot(cloudSave.name);
+        if (!localSlot) return { ok: false, code: 'LOCAL_SAVE_CREATE_FAILED' };
+        saveManager.saveToSlot(localSlot.id, cloudSave.data);
+        saveManager.setActiveSlot(localSlot.id);
+        registerLocalSlot(localSlot.id, cloudSave.id, cloudSave.version);
+        setState('synced', 'Partida recuperada da nuvem neste dispositivo.');
+        return { ok: true, slot: saveManager.getSlotById(localSlot.id) };
+      }
       if (ref.dirty || pending.has(localSlotId)) {
         if (!localSlot || cloudSave.version !== ref.version) {
           ref.conflict = true;
