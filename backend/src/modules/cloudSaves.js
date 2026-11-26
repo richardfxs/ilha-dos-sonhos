@@ -24,17 +24,16 @@ function parseSave(row) {
 
 async function authenticate(request, env, jsonResponse, nowMs) {
   if (!env?.DB || !env?.SESSION_SIGNING_SECRET) {
-    jsonResponse({ ok: false, code: 'CLOUD_SAVE_BACKEND_NOT_CONFIGURED', message: 'A nuvem de saves ainda não foi provisionada.' }, 503);
-    return null;
+    return { response: jsonResponse({ ok: false, code: 'CLOUD_SAVE_BACKEND_NOT_CONFIGURED', message: 'A nuvem de saves ainda não foi provisionada.' }, 503) };
   }
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   const session = await verifySessionToken(token, env.SESSION_SIGNING_SECRET, env.DB, nowMs);
   if (!session.valid) {
     jsonResponse({ ok: false, code: session.reason || 'UNAUTHORIZED' }, 401);
-    return null;
+    return { response: jsonResponse({ ok: false, code: session.reason || 'UNAUTHORIZED' }, 401) };
   }
-  return session;
+  return { session };
 }
 
 async function ownedSave(env, playerId, id) {
@@ -43,9 +42,9 @@ async function ownedSave(env, playerId, id) {
 }
 
 export async function handleCloudSaves(request, env, jsonResponse, { nowMs = Date.now() } = {}) {
-  const session = await authenticate(request, env, jsonResponse, nowMs);
-  if (!session) return jsonResponse({ ok: false, code: 'UNAUTHORIZED' }, 401);
-  const playerId = session.playerId;
+  const auth = await authenticate(request, env, jsonResponse, nowMs);
+  if (auth.response) return auth.response;
+  const playerId = auth.session.playerId;
   const url = new URL(request.url);
   const path = url.pathname;
 
