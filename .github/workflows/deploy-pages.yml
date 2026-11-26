@@ -7,7 +7,10 @@ on:
       - main
     paths:
       - index.html
-      - src/style.css
+      - src/**
+      - package.json
+      - package-lock.json
+      - site/**
       - .github/workflows/deploy-pages.yml
 
 permissions:
