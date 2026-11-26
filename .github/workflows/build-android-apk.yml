@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
-      APP_VERSION_CODE: '107'
-      APP_VERSION_NAME: '1.2.2'
+      APP_VERSION_CODE: '108'
+      APP_VERSION_NAME: '1.2.3'
     steps:
       - uses: actions/checkout@v4
       - name: Require configured Google OAuth client ID
