@@ -291,6 +291,9 @@ export function createCloudSaveService({
   return {
     createNewGame,
     importLocalSlot,
+    listCloudSaves,
+    loadCloudSave,
+    deleteCloudSave,
     continueActive,
     scheduleSave,
     flush,
