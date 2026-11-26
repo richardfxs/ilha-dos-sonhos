@@ -101,6 +101,50 @@ jobs:
             "https://ilhadossonhos.online/downloads/ilha-dos-sonhos.apk" \
             --output "$OLD_APK"
 
+          parse_signer_fingerprints() {
+            printf '%s\n' "$1" |
+              awk '
+                /^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:/ {
+                  fingerprint = $0
+                  sub(/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:/, "", fingerprint)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", fingerprint)
+                  fingerprint = tolower(fingerprint)
+                  if (length(fingerprint) != 64 || fingerprint !~ /^[0-9a-f]+$/) {
+                    invalid = 1
+                    next
+                  }
+                  print fingerprint
+                  found++
+                }
+                END { if (invalid || found == 0) exit 1 }
+              ' | LC_ALL=C sort -u
+          }
+
+          test_fingerprint_parser() {
+            local fingerprint_a fingerprint_b single_output multiple_output parsed expected
+            fingerprint_a=$(printf '%064d' 0)
+            fingerprint_b=$(printf '%064x' 1)
+            single_output="  Signer #1 certificate SHA-256 digest:${fingerprint_a}"
+            multiple_output=$(printf ' Signer #1 certificate SHA-256 digest: %s\nSigner #2 certificate SHA-256 digest:%s' "$fingerprint_b" "$fingerprint_a")
+
+            if ! parsed=$(parse_signer_fingerprints "$single_output") || [ "$parsed" != "$fingerprint_a" ]; then
+              echo "::error::Synthetic single-signer fingerprint parser test failed."
+              return 1
+            fi
+            expected=$(printf '%s\n%s\n' "$fingerprint_a" "$fingerprint_b" | LC_ALL=C sort -u)
+            if ! parsed=$(parse_signer_fingerprints "$multiple_output") || [ "$parsed" != "$expected" ]; then
+              echo "::error::Synthetic multiple-signer fingerprint parser test failed."
+              return 1
+            fi
+            if parse_signer_fingerprints "" >/dev/null 2>&1; then
+              echo "::error::Synthetic empty-output fingerprint parser test unexpectedly passed."
+              return 1
+            fi
+            echo "Synthetic fingerprint parser tests passed (single signer, multiple signers, empty output rejected)."
+          }
+
+          test_fingerprint_parser
+
           extract_signers() {
             local apk_label="$1"
             local apk_path="$2"
@@ -118,24 +162,23 @@ jobs:
               return 1
             fi
 
-            if ! signer_fingerprints=$(printf '%s\n' "$certificate_output" |
-              awk -F': ' '
-                /^Signer #[0-9]+ certificate SHA-256 digest:/ {
-                  fingerprint = tolower($2)
-                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", fingerprint)
-                  if (length(fingerprint) != 64 || fingerprint !~ /^[0-9a-f]+$/) {
-                    invalid = 1
-                    next
+            if ! signer_fingerprints=$(parse_signer_fingerprints "$certificate_output"); then
+              local output_fields
+              output_fields=$(printf '%s\n' "$certificate_output" |
+                awk '
+                  /^[[:space:]]*Signer #[0-9]+ certificate .* digest:/ {
+                    field = $0
+                    sub(/:.*/, ": <redacted>", field)
+                    print field
                   }
-                  print fingerprint
-                }
-                END { if (invalid) exit 1 }
-              ' | LC_ALL=C sort -u); then
-              echo "::error::$apk_label APK signer fingerprint extraction was invalid." >&2
-              return 1
-            fi
-            if [ -z "$signer_fingerprints" ]; then
-              echo "::error::$apk_label APK signer fingerprint extraction was empty." >&2
+                ')
+              if [ -n "$output_fields" ]; then
+                echo "$apk_label APK certificate output fields (values redacted):" >&2
+                printf '%s\n' "$output_fields" >&2
+              else
+                echo "$apk_label APK certificate output contained no signer digest field labels." >&2
+              fi
+              echo "::error::$apk_label APK did not yield valid SHA-256 signer fingerprints." >&2
               return 1
             fi
             echo "$apk_label APK: signer fingerprint extraction valid." >&2
