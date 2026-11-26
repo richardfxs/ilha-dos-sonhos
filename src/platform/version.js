@@ -8,8 +8,8 @@
 export const APP_IDENTITY = {
   name: 'Ilha dos Sonhos',
   packageId: 'com.ilhadossonhos.app',
-  version: '1.2.3',
-  versionCode: 108,
+  version: '1.2.4',
+  versionCode: 109,
   minCompatibleSaveVersion: 1,
   githubOwner: 'richardfxs',
   githubRepo: 'ilha-dos-sonhos-releases',
