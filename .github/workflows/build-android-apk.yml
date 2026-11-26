@@ -120,8 +120,22 @@ jobs:
               ' | LC_ALL=C sort -u
           }
 
+          certificate_field_names() {
+            awk '
+              /^[[:space:]]*Signer #[0-9]+ certificate [^:]+:/ {
+                field = $0
+                sub(/^[[:space:]]*Signer #[0-9]+ certificate /, "", field)
+                sub(/:.*/, "", field)
+                if (!seen[field]++) {
+                  if (count++) printf ", "
+                  printf "%s", field
+                }
+              }
+            ' "$@"
+          }
+
           test_fingerprint_parser() {
-            local fingerprint_a fingerprint_b single_output multiple_output parsed expected
+            local fingerprint_a fingerprint_b single_output multiple_output parsed expected fields
             fingerprint_a=$(printf '%064d' 0)
             fingerprint_b=$(printf '%064x' 1)
             single_output="  Signer #1 certificate SHA-256 digest:${fingerprint_a}"
@@ -138,6 +152,11 @@ jobs:
             fi
             if parse_signer_fingerprints "" >/dev/null 2>&1; then
               echo "::error::Synthetic empty-output fingerprint parser test unexpectedly passed."
+              return 1
+            fi
+            fields=$(printf '%s\n' "$single_output" | certificate_field_names)
+            if [ "$fields" != "SHA-256 digest" ]; then
+              echo "::error::Synthetic certificate field-name diagnostic test failed."
               return 1
             fi
             echo "Synthetic fingerprint parser tests passed (single signer, multiple signers, empty output rejected)."
@@ -157,30 +176,51 @@ jobs:
             fi
             echo "$apk_label APK: apksigner verify passed." >&2
 
-            if ! certificate_output=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path" 2>&1); then
+            local capture_dir stdout_file stderr_file command_status
+            local stdout_present stderr_present stdout_lines stderr_lines stdout_fields stderr_fields
+            if ! capture_dir=$(mktemp -d "${RUNNER_TEMP}/apksigner-output.XXXXXX"); then
+              echo "::error::Could not create temporary files for $apk_label APK certificate diagnostics." >&2
+              return 1
+            fi
+            stdout_file="$capture_dir/stdout"
+            stderr_file="$capture_dir/stderr"
+            command_status=0
+            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path" \
+              >"$stdout_file" 2>"$stderr_file" || command_status=$?
+
+            stdout_present=no
+            stderr_present=no
+            [ -s "$stdout_file" ] && stdout_present=yes
+            [ -s "$stderr_file" ] && stderr_present=yes
+            stdout_lines=$(awk 'END { print NR + 0 }' "$stdout_file")
+            stderr_lines=$(awk 'END { print NR + 0 }' "$stderr_file")
+            stdout_fields=$(certificate_field_names "$stdout_file")
+            stderr_fields=$(certificate_field_names "$stderr_file")
+            [ -n "$stdout_fields" ] || stdout_fields=none
+            [ -n "$stderr_fields" ] || stderr_fields=none
+            echo "$apk_label APK print-certs diagnostics: exit_code=$command_status stdout_has_content=$stdout_present stdout_lines=$stdout_lines stdout_fields=[$stdout_fields] stderr_has_content=$stderr_present stderr_lines=$stderr_lines stderr_fields=[$stderr_fields]." >&2
+
+            if [ "$command_status" -ne 0 ]; then
+              rm -f -- "$stdout_file" "$stderr_file"
+              rmdir -- "$capture_dir"
               echo "::error::$apk_label APK certificate extraction command failed." >&2
               return 1
             fi
 
+            certificate_output=$(
+              cat "$stdout_file"
+              printf '\n'
+              cat "$stderr_file"
+            )
+
             if ! signer_fingerprints=$(parse_signer_fingerprints "$certificate_output"); then
-              local output_fields
-              output_fields=$(printf '%s\n' "$certificate_output" |
-                awk '
-                  /^[[:space:]]*Signer #[0-9]+ certificate .* digest:/ {
-                    field = $0
-                    sub(/:.*/, ": <redacted>", field)
-                    print field
-                  }
-                ')
-              if [ -n "$output_fields" ]; then
-                echo "$apk_label APK certificate output fields (values redacted):" >&2
-                printf '%s\n' "$output_fields" >&2
-              else
-                echo "$apk_label APK certificate output contained no signer digest field labels." >&2
-              fi
+              rm -f -- "$stdout_file" "$stderr_file"
+              rmdir -- "$capture_dir"
               echo "::error::$apk_label APK did not yield valid SHA-256 signer fingerprints." >&2
               return 1
             fi
+            rm -f -- "$stdout_file" "$stderr_file"
+            rmdir -- "$capture_dir"
             echo "$apk_label APK: signer fingerprint extraction valid." >&2
             printf '%s\n' "$signer_fingerprints"
           }
