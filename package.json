@@ -1,7 +1,7 @@
 {
   "name": "parque-ilha-threejs",
   "private": true,
-  "version": "1.2.3",
+  "version": "1.2.4",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -10,7 +10,7 @@
     "build:web": "vite build && node scripts/build-web-release.mjs",
     "cap:sync": "npx cap sync android",
     "preview": "vite preview --host 0.0.0.0",
-    "test:monetization": "node scripts/test-monetization.mjs"
+    "test:monetization": "node scripts/test-monetization.mjs && node scripts/test-cloud-saves.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

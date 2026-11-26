@@ -184,6 +184,49 @@ export function createCloudSaveService({
     return { ok: true };
   }
 
+  async function listCloudSaves() {
+    const result = await request('/v1/saves', { method: 'GET' });
+    return Array.isArray(result.saves) ? result.saves : [];
+  }
+
+  async function loadCloudSave(cloudSaveId, saveManager) {
+    const flushed = await flush();
+    if (flushed.some((result) => result?.ok === false)) throw Object.assign(new Error('Sincronize o progresso atual antes de trocar de partida.'), { code: 'CLOUD_SAVE_FLUSH_FAILED' });
+    await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}/activate`, { method: 'POST' });
+    const result = await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}`, { method: 'GET' });
+    const cloudSave = result.save;
+    if (!cloudSave) throw Object.assign(new Error('Partida não encontrada na nuvem.'), { code: 'CLOUD_SAVE_NOT_FOUND' });
+    let localEntry = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSave.id);
+    let localSlot = localEntry ? saveManager.getSlotById(localEntry[0]) : null;
+    if (!localSlot) {
+      localSlot = saveManager.createNewSlot(cloudSave.name);
+      if (!localSlot) throw Object.assign(new Error('Não foi possível criar o espelho local desta partida.'), { code: 'LOCAL_SAVE_CREATE_FAILED' });
+    }
+    saveManager.saveToSlot(localSlot.id, cloudSave.data);
+    saveManager.setActiveSlot(localSlot.id);
+    registerLocalSlot(localSlot.id, cloudSave.id, cloudSave.version);
+    setState('synced', 'Partida carregada da nuvem neste dispositivo.');
+    return saveManager.getSlotById(localSlot.id);
+  }
+
+  async function deleteCloudSave(cloudSaveId, saveManager) {
+    const entryBeforeDelete = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSaveId);
+    if (entryBeforeDelete) {
+      const flushed = await flushLocalSlot(entryBeforeDelete[0]);
+      if (!flushed.ok) throw Object.assign(new Error('Não foi possível sincronizar esta partida antes da exclusão.'), { code: flushed.code || 'CLOUD_SAVE_FLUSH_FAILED' });
+    }
+    const result = await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}`, { method: 'DELETE' });
+    const entry = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSaveId);
+    if (entry) {
+      const [localSlotId] = entry;
+      delete refs[localSlotId];
+      persistRefs();
+      saveManager?.deleteSlot?.(localSlotId);
+    }
+    setState('synced', result.deleted ? 'Partida excluída da nuvem.' : 'Partida atualizada.');
+    return result;
+  }
+
   async function getActiveSave() {
     const result = await request('/v1/saves/active', { method: 'GET' });
     return result.activeSave || null;
@@ -255,6 +298,9 @@ export function createCloudSaveService({
   return {
     createNewGame,
     importLocalSlot,
+    listCloudSaves,
+    loadCloudSave,
+    deleteCloudSave,
     continueActive,
     scheduleSave,
     flush,

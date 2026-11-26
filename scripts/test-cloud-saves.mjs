@@ -49,6 +49,9 @@ function createFakeBackend() {
       async fetchWithSession(path, options = {}) {
         requestLog.push({ playerId, path, options });
         const method = options.method || 'GET';
+        if (path === '/v1/saves' && method === 'GET') {
+          return response({ ok: true, saves: [...saves.values()].filter((save) => save.owner === playerId).map(({ owner, ...save }) => structuredClone(save)) });
+        }
         if (path === '/v1/saves/active' && method === 'GET') {
           const id = activeByPlayer.get(playerId);
           const save = id ? saves.get(id) : null;
@@ -69,6 +72,32 @@ function createFakeBackend() {
           saves.set(id, { ...save, owner: playerId });
           activeByPlayer.set(playerId, id);
           return response({ ok: true, save });
+        }
+        const activateMatch = path.match(/^\/v1\/saves\/(.+)\/activate$/);
+        if (activateMatch && method === 'POST') {
+          const id = decodeURIComponent(activateMatch[1]);
+          const save = saves.get(id);
+          if (!save || save.owner !== playerId) return response({ ok: false, code: 'CLOUD_SAVE_NOT_FOUND' }, 404);
+          activeByPlayer.set(playerId, id);
+          return response({ ok: true, save: structuredClone(save) });
+        }
+        const itemMatch = path.match(/^\/v1\/saves\/(.+)$/);
+        if (itemMatch && method === 'GET') {
+          const save = saves.get(decodeURIComponent(itemMatch[1]));
+          if (!save || save.owner !== playerId) return response({ ok: false, code: 'CLOUD_SAVE_NOT_FOUND' }, 404);
+          const { owner, ...publicSave } = save;
+          return response({ ok: true, save: structuredClone(publicSave) });
+        }
+        if (itemMatch && method === 'DELETE') {
+          const id = decodeURIComponent(itemMatch[1]);
+          const save = saves.get(id);
+          if (!save || save.owner !== playerId) return response({ ok: false, code: 'CLOUD_SAVE_NOT_FOUND' }, 404);
+          saves.delete(id);
+          if (activeByPlayer.get(playerId) === id) {
+            const next = [...saves.values()].filter((item) => item.owner === playerId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+            if (next) activeByPlayer.set(playerId, next.id); else activeByPlayer.delete(playerId);
+          }
+          return response({ ok: true, deleted: true, id });
         }
         const updateMatch = path.match(/^\/v1\/saves\/(.+)$/);
         if (updateMatch && method === 'PUT') {
@@ -123,6 +152,7 @@ assert.equal(created.name, 'Partida da conta');
 assert.equal(local.getSlotById(preserved.id).data.money, 8472, 'new game must preserve existing local saves');
 assert.notEqual(local.getActiveSlotId(), preserved.id);
 assert.equal(backend.activeByPlayer.size, 1);
+const createdCloudSaveId = backend.activeByPlayer.get('player-a');
 
 const otherPlayerCloud = createCloudSaveService({
   walletService: backend.createWallet('player-b'),
@@ -163,6 +193,13 @@ assert.equal(backend.requestLog.length, callsBeforeRejectedImport, 'import witho
 const imported = await ownerMirror.importLocalSlot(importTarget, ownerManager, true);
 assert.equal(imported.cloudSave.data.money, 9500);
 assert.equal(ownerManager.getSlotById(importTarget.id).data.money, 9500, 'local save must remain unchanged after import');
+const cloudList = await ownerMirror.listCloudSaves();
+assert.equal(cloudList.length, 2, 'all account saves must be listed');
+const selected = await ownerMirror.loadCloudSave(createdCloudSaveId, ownerManager);
+assert.equal(selected.data.money, 2200, 'selecting a cloud save loads its saved progress');
+const deleted = await ownerMirror.deleteCloudSave(imported.cloudSave.id, ownerManager);
+assert.equal(deleted.deleted, true, 'cloud save deletion must be explicit and confirmed by backend');
+assert.equal((await ownerMirror.listCloudSaves()).length, 1, 'deleted cloud save must disappear from account list');
 
 const writerAStorage = new MemoryStorage();
 const writerBStorage = new MemoryStorage();

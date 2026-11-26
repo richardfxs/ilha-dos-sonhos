@@ -486,7 +486,7 @@ export function createIntroMenuController({
         <div class="cloud-save-import-card">
           <b>${escapeHtml(slot.name)}</b>
           <label><input type="checkbox" data-import-consent="${escapeHtml(slot.id)}" /> Copiar este save para a nuvem. O original local não será removido.</label>
-          <button type="button" class="btn-secondary" data-import-slot="${escapeHtml(slot.id)}">IMPORTAR CÓPIA</button>
+          <div class="modal-actions"><button type="button" class="btn-primary" data-load-local-slot="${escapeHtml(slot.id)}">CARREGAR SAVE</button><button type="button" class="btn-secondary" data-import-slot="${escapeHtml(slot.id)}">IMPORTAR CÓPIA</button><button type="button" class="btn-secondary" data-delete-local-slot="${escapeHtml(slot.id)}">EXCLUIR LOCAL</button></div>
         </div>
       `).join('')
       : '<p>Nenhum save local disponível para importação.</p>';
@@ -498,6 +498,10 @@ export function createIntroMenuController({
           <button type="button" class="btn-secondary" id="signOutGoogleBtn">SAIR DA CONTA</button>
         </div>
         <p>Os saves locais existentes não foram enviados nem vinculados automaticamente. Para migrar, marque o consentimento no save escolhido; a nuvem criará uma nova cópia e preservará o original.</p>
+        <h3>PARTIDAS NA NUVEM</h3>
+        <p>Carregue qualquer partida salva pela sua conta em outro computador ou celular. Excluir aqui remove a cópia da nuvem e dos dispositivos vinculados.</p>
+        <div id="cloudSaveList"><p>Carregando partidas da nuvem...</p></div>
+        <h3>PARTIDAS NESTE DISPOSITIVO</h3>
         <div id="cloudImportList">${importCards}</div>
         <small class="auth-menu-status" id="cloudImportStatus" aria-live="polite"></small>
       </section>
@@ -574,6 +578,30 @@ export function createIntroMenuController({
       </div>
     `);
 
+    const cloudListEl = subBody.querySelector('#cloudSaveList');
+    const cloudImportStatus = subBody.querySelector('#cloudImportStatus');
+    const renderCloudSaveList = async () => {
+      cloudListEl.innerHTML = '<p>Atualizando lista de partidas...</p>';
+      try {
+        const cloudSaves = await cloudSaveService.listCloudSaves();
+        if (!cloudSaves.length) { cloudListEl.innerHTML = '<p>Nenhuma partida encontrada na nuvem desta conta.</p>'; return; }
+        cloudListEl.innerHTML = cloudSaves.map((save) => '<div class="cloud-save-import-card"><b>' + escapeHtml(save.name) + '</b><small>R$ ' + Math.floor(save.data?.money || 0).toLocaleString('pt-BR') + ' · ' + new Date(save.updatedAt || Date.now()).toLocaleString('pt-BR') + (save.active ? ' · ATIVA' : '') + '</small><div class="modal-actions"><button type="button" class="btn-primary" data-load-cloud-save="' + escapeHtml(save.id) + '">CARREGAR SAVE</button><button type="button" class="btn-secondary" data-delete-cloud-save="' + escapeHtml(save.id) + '">EXCLUIR SAVE</button></div></div>').join('');
+        cloudListEl.querySelectorAll('[data-load-cloud-save]').forEach((button) => button.addEventListener('click', async () => {
+          button.disabled = true;
+          try { const slot = await cloudSaveService.loadCloudSave(button.dataset.loadCloudSave, saveManager); activeCloudSlot = slot; refreshContinueButton(); launchGame(slot); }
+          catch (error) { cloudImportStatus.textContent = error.message || 'Não foi possível carregar esta partida.'; }
+          finally { button.disabled = false; }
+        }));
+        cloudListEl.querySelectorAll('[data-delete-cloud-save]').forEach((button) => button.addEventListener('click', async () => {
+          const save = cloudSaves.find((item) => item.id === button.dataset.deleteCloudSave);
+          if (!save || !window.confirm('Excluir definitivamente a partida "' + save.name + '" da nuvem? Esta ação não pode ser desfeita.')) return;
+          button.disabled = true;
+          try { await cloudSaveService.deleteCloudSave(save.id, saveManager); cloudImportStatus.textContent = 'Partida excluída da nuvem.'; renderSettingsPanel(); }
+          catch (error) { cloudImportStatus.textContent = error.message || 'Não foi possível excluir a partida.'; button.disabled = false; }
+        }));
+      } catch (error) { cloudListEl.innerHTML = '<p>' + escapeHtml(error.message || 'Não foi possível carregar a lista da nuvem.') + '</p>'; }
+    };
+    void renderCloudSaveList();
     subBody.querySelector('#signOutGoogleBtn').addEventListener('click', async (event) => {
       event.currentTarget.disabled = true;
       try {
@@ -597,6 +625,16 @@ export function createIntroMenuController({
       }
     });
 
+    subBody.querySelectorAll('[data-load-local-slot]').forEach((button) => button.addEventListener('click', () => {
+      const slot = saveManager.getSlotById(button.dataset.loadLocalSlot);
+      if (slot) launchGame(slot);
+    }));
+    subBody.querySelectorAll('[data-delete-local-slot]').forEach((button) => button.addEventListener('click', () => {
+      const slot = saveManager.getSlotById(button.dataset.deleteLocalSlot);
+      if (!slot || !window.confirm('Excluir a partida local "' + slot.name + '" deste dispositivo? A cópia na nuvem, se existir, será preservada.')) return;
+      saveManager.deleteSlot(slot.id);
+      renderSettingsPanel();
+    }));
     subBody.querySelectorAll('[data-import-slot]').forEach((button) => {
       const slotId = button.dataset.importSlot;
       const consent = Array.from(subBody.querySelectorAll('[data-import-consent]'))
