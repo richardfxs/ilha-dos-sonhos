@@ -1,8 +1,8 @@
 {
   "current": {
-    "version": "1.2.2",
+    "version": "1.2.3",
     "date": "26 de novembro de 2026",
-    "title": "Correção do verificador de atualizações",
-    "summary": "Corrige a versão interna do aplicativo Android para 1.2.2 e elimina o aviso incorreto de atualização após instalar a versão anterior."
+    "title": "Atualização geral: HUD, loja e sincronização",
+    "summary": "Atualiza a experiência do jogo Web e Android, aprimora o acesso à Loja, separa a checagem de atualização do APK para Android e reforça a sincronização e integridade dos pagamentos em homologação."
   }
 }
