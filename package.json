@@ -9,7 +9,8 @@
     "build": "vite build",
     "build:web": "vite build && node scripts/build-web-release.mjs",
     "cap:sync": "npx cap sync android",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "test:monetization": "node scripts/test-monetization.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",
