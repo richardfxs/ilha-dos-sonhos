@@ -101,23 +101,68 @@ jobs:
             "https://ilhadossonhos.online/downloads/ilha-dos-sonhos.apk" \
             --output "$OLD_APK"
 
+          CERTIFICATE_PARSER=$(cat <<'NODE'
+          const { createHash, X509Certificate } = require("node:crypto");
+          const fs = require("node:fs");
+
+          const beginMarker = "-----BEGIN CERTIFICATE-----";
+          const endMarker = "-----END CERTIFICATE-----";
+          const certificatePattern = /-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n]+?)\s*-----END CERTIFICATE-----/g;
+
+          function getSignerFingerprints(input, digestCertificate = (pem) =>
+            createHash("sha256").update(new X509Certificate(pem).raw).digest("hex")) {
+            const certificates = [...input.matchAll(certificatePattern)];
+            const beginCount = input.split(beginMarker).length - 1;
+            const endCount = input.split(endMarker).length - 1;
+            if (certificates.length === 0 || beginCount !== certificates.length || endCount !== certificates.length) {
+              throw new Error("Missing or malformed signer certificate PEM.");
+            }
+
+            const fingerprints = certificates.map((match) => {
+              const pem = `${beginMarker}\n${match[1].replace(/\s/g, "")}\n${endMarker}\n`;
+              const fingerprint = digestCertificate(pem).toLowerCase();
+              if (!/^[0-9a-f]{64}$/.test(fingerprint)) {
+                throw new Error("Invalid SHA-256 certificate digest.");
+              }
+              return fingerprint;
+            });
+            return [...new Set(fingerprints)].sort();
+          }
+
+          if (process.env.CERTIFICATE_PARSER_TEST === "1") {
+            const fingerprintA = "a".repeat(64);
+            const fingerprintB = "b".repeat(64);
+            const fakeDigest = (pem) => pem.includes("QUFB") ? fingerprintA : fingerprintB;
+            const single = `${beginMarker}\nQUFB\n${endMarker}`;
+            const multiple = `${single}\n${beginMarker}\nQkJC\n${endMarker}`;
+            const singleResult = getSignerFingerprints(single, fakeDigest);
+            const multipleResult = getSignerFingerprints(multiple, fakeDigest);
+            if (singleResult.length !== 1 || singleResult[0] !== fingerprintA ||
+                multipleResult.join(",") !== [fingerprintA, fingerprintB].sort().join(",")) {
+              throw new Error("Synthetic PEM signer parser test failed.");
+            }
+            for (const invalidInput of ["", `${beginMarker}\nQUFB`]) {
+              let rejected = false;
+              try {
+                getSignerFingerprints(invalidInput, fakeDigest);
+              } catch {
+                rejected = true;
+              }
+              if (!rejected) throw new Error("Synthetic invalid PEM test failed.");
+            }
+            console.log("Synthetic PEM signer parser tests passed (single, multiple, empty and malformed input).");
+          } else {
+            try {
+              process.stdout.write(getSignerFingerprints(fs.readFileSync(0, "utf8")).join("\n"));
+            } catch {
+              process.exitCode = 1;
+            }
+          }
+          NODE
+          )
+
           parse_signer_fingerprints() {
-            printf '%s\n' "$1" |
-              awk '
-                /^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:/ {
-                  fingerprint = $0
-                  sub(/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:/, "", fingerprint)
-                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", fingerprint)
-                  fingerprint = tolower(fingerprint)
-                  if (length(fingerprint) != 64 || fingerprint !~ /^[0-9a-f]+$/) {
-                    invalid = 1
-                    next
-                  }
-                  print fingerprint
-                  found++
-                }
-                END { if (invalid || found == 0) exit 1 }
-              ' | LC_ALL=C sort -u
+            printf '%s\n' "$1" | node -e "$CERTIFICATE_PARSER"
           }
 
           certificate_field_names() {
@@ -135,31 +180,7 @@ jobs:
           }
 
           test_fingerprint_parser() {
-            local fingerprint_a fingerprint_b single_output multiple_output parsed expected fields
-            fingerprint_a=$(printf '%064d' 0)
-            fingerprint_b=$(printf '%064x' 1)
-            single_output="  Signer #1 certificate SHA-256 digest:${fingerprint_a}"
-            multiple_output=$(printf ' Signer #1 certificate SHA-256 digest: %s\nSigner #2 certificate SHA-256 digest:%s' "$fingerprint_b" "$fingerprint_a")
-
-            if ! parsed=$(parse_signer_fingerprints "$single_output") || [ "$parsed" != "$fingerprint_a" ]; then
-              echo "::error::Synthetic single-signer fingerprint parser test failed."
-              return 1
-            fi
-            expected=$(printf '%s\n%s\n' "$fingerprint_a" "$fingerprint_b" | LC_ALL=C sort -u)
-            if ! parsed=$(parse_signer_fingerprints "$multiple_output") || [ "$parsed" != "$expected" ]; then
-              echo "::error::Synthetic multiple-signer fingerprint parser test failed."
-              return 1
-            fi
-            if parse_signer_fingerprints "" >/dev/null 2>&1; then
-              echo "::error::Synthetic empty-output fingerprint parser test unexpectedly passed."
-              return 1
-            fi
-            fields=$(printf '%s\n' "$single_output" | certificate_field_names)
-            if [ "$fields" != "SHA-256 digest" ]; then
-              echo "::error::Synthetic certificate field-name diagnostic test failed."
-              return 1
-            fi
-            echo "Synthetic fingerprint parser tests passed (single signer, multiple signers, empty output rejected)."
+            CERTIFICATE_PARSER_TEST=1 node -e "$CERTIFICATE_PARSER"
           }
 
           test_fingerprint_parser
@@ -185,7 +206,7 @@ jobs:
             stdout_file="$capture_dir/stdout"
             stderr_file="$capture_dir/stderr"
             command_status=0
-            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path" \
+            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs-pem "$apk_path" \
               >"$stdout_file" 2>"$stderr_file" || command_status=$?
 
             stdout_present=no
