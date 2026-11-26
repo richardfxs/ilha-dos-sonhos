@@ -579,6 +579,7 @@ export function createIntroMenuController({
     `);
 
     const cloudListEl = subBody.querySelector('#cloudSaveList');
+    const cloudImportStatus = subBody.querySelector('#cloudImportStatus');
     const renderCloudSaveList = async () => {
       cloudListEl.innerHTML = '<p>Atualizando lista de partidas...</p>';
       try {
@@ -588,15 +589,15 @@ export function createIntroMenuController({
         cloudListEl.querySelectorAll('[data-load-cloud-save]').forEach((button) => button.addEventListener('click', async () => {
           button.disabled = true;
           try { const slot = await cloudSaveService.loadCloudSave(button.dataset.loadCloudSave, saveManager); activeCloudSlot = slot; refreshContinueButton(); launchGame(slot); }
-          catch (error) { status.textContent = error.message || 'Não foi possível carregar esta partida.'; }
+          catch (error) { cloudImportStatus.textContent = error.message || 'Não foi possível carregar esta partida.'; }
           finally { button.disabled = false; }
         }));
         cloudListEl.querySelectorAll('[data-delete-cloud-save]').forEach((button) => button.addEventListener('click', async () => {
           const save = cloudSaves.find((item) => item.id === button.dataset.deleteCloudSave);
           if (!save || !window.confirm('Excluir definitivamente a partida "' + save.name + '" da nuvem? Esta ação não pode ser desfeita.')) return;
           button.disabled = true;
-          try { await cloudSaveService.deleteCloudSave(save.id, saveManager); status.textContent = 'Partida excluída da nuvem.'; renderSettingsPanel(); }
-          catch (error) { status.textContent = error.message || 'Não foi possível excluir a partida.'; button.disabled = false; }
+          try { await cloudSaveService.deleteCloudSave(save.id, saveManager); cloudImportStatus.textContent = 'Partida excluída da nuvem.'; renderSettingsPanel(); }
+          catch (error) { cloudImportStatus.textContent = error.message || 'Não foi possível excluir a partida.'; button.disabled = false; }
         }));
       } catch (error) { cloudListEl.innerHTML = '<p>' + escapeHtml(error.message || 'Não foi possível carregar a lista da nuvem.') + '</p>'; }
     };
