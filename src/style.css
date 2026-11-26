@@ -497,6 +497,19 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   transition: opacity 0.55s ease, transform 0.55s ease;
 }
 .main-menu-panel.visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.auth-menu-panel, .authenticated-menu-panel { display: grid; gap: 11px; }
+.auth-menu-panel[hidden], .authenticated-menu-panel[hidden] { display: none; }
+.auth-menu-title { color: #fffaf0; font-size: 13px; font-weight: 900; letter-spacing: 0.11em; }
+.google-signin-container { min-height: 44px; }
+.google-signin-container:empty { display: none; }
+.google-native-signin {
+  width: 100%; min-height: 44px; border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px; background: #fff; color: #202124; font: inherit;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer;
+}
+.google-native-signin[hidden] { display: none; }
+.auth-menu-status { min-height: 16px; margin: 0; color: #c7e4f2; font-size: 11px; line-height: 1.4; }
+.auth-menu-status[data-error="true"] { color: #ffb8a8; }
 
 .menu-btn {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
@@ -523,6 +536,12 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .menu-btn:disabled { opacity: 0.46; cursor: not-allowed; }
 .menu-btn-label { font-size: 13.5px; font-weight: 900; letter-spacing: 0.11em; }
 .menu-btn small { margin-top: 3px; font-size: 10.5px; font-weight: 700; color: #b7d7e8; }
+
+.cloud-save-imports { display: grid; gap: 10px; }
+.cloud-save-imports p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.cloud-save-import-card { display: grid; gap: 8px; padding: 11px; border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; }
+.cloud-save-import-card b { color: #f4fbff; font-size: 12px; }
+.cloud-save-import-card label { display: flex; align-items: flex-start; gap: 7px; color: #c7e4f2; font-size: 10px; line-height: 1.4; }
 
 .intro-skip-btn {
   position: absolute; right: 26px; bottom: calc(24px + var(--safe-bottom)); z-index: 3;

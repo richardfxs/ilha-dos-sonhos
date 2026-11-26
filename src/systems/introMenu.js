@@ -20,15 +20,14 @@ const INTRO_LOOK_CURVE = new THREE.CatmullRomCurve3([
   new THREE.Vector3(4, 2, 2),
 ]);
 
-function formatDate(ts) {
-  try {
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-    }).format(new Date(ts));
-  } catch {
-    return '';
-  }
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
 }
 
 export function createIntroMenuController({
@@ -36,6 +35,12 @@ export function createIntroMenuController({
   camera,
   saveManager,
   audio,
+  googleIdentityService,
+  walletService,
+  cloudSaveService,
+  isNativeAndroid = false,
+  onSessionReady,
+  onLogout,
   onApplySettings,
   onStartSlot,
 }) {
@@ -43,16 +48,24 @@ export function createIntroMenuController({
   let introElapsed = 0;
   let menuOrbitTime = 0;
   let settings = saveManager.loadSettings();
+  let authenticated = false;
+  let activeCloudSlot = null;
+  let authBusy = false;
 
   const introSkipBtn = rootEl.querySelector('#introSkipBtn');
   const titleBlock = rootEl.querySelector('#menuTitleBlock');
   const menuPanel = rootEl.querySelector('#mainMenuPanel');
+  const authPanel = rootEl.querySelector('#authMenuPanel');
+  const authenticatedPanel = rootEl.querySelector('#authenticatedMenuPanel');
+  const authStatus = rootEl.querySelector('#authMenuStatus');
+  const googleButtonContainer = rootEl.querySelector('#googleSignInContainer');
+  const webGoogleFallback = rootEl.querySelector('#googleWebSignInFallback');
+  const nativeGoogleButton = rootEl.querySelector('#googleNativeSignInBtn');
   const subOverlay = rootEl.querySelector('#menuSubOverlay');
   const subTitle = rootEl.querySelector('#menuSubTitle');
   const subBody = rootEl.querySelector('#menuSubBody');
   const btnContinue = rootEl.querySelector('#btnMenuContinue');
   const continueMeta = rootEl.querySelector('#continueMeta');
-  const btnLoad = rootEl.querySelector('#btnMenuLoad');
   const btnNew = rootEl.querySelector('#btnMenuNew');
   const btnSettings = rootEl.querySelector('#btnMenuSettings');
   const btnCloseSub = rootEl.querySelector('#btnCloseMenuSub');
@@ -60,18 +73,98 @@ export function createIntroMenuController({
   function bindUiSounds(el) {
     el.addEventListener('pointerenter', () => audio.playHover());
   }
-  [btnContinue, btnLoad, btnNew, btnSettings, introSkipBtn, btnCloseSub].forEach((b) => b && bindUiSounds(b));
+  [btnContinue, btnNew, btnSettings, introSkipBtn, btnCloseSub].forEach((b) => b && bindUiSounds(b));
 
   function refreshContinueButton() {
-    const latest = saveManager.getLatestSlot();
-    if (!latest) {
+    if (!authenticated || !activeCloudSlot) {
       btnContinue.disabled = true;
-      continueMeta.textContent = 'Nenhuma partida salva';
+      continueMeta.textContent = authenticated ? 'Nenhuma partida ativa na nuvem' : 'Conecte-se para continuar';
     } else {
       btnContinue.disabled = false;
-      const count = latest.data.unlockedRegions?.length || 1;
-      const cash = Math.floor(latest.data.money || 0).toLocaleString('pt-BR');
-      continueMeta.textContent = `${latest.name} • ${count}/${ISLANDS.length} ilhas • R$ ${cash}`;
+      const count = activeCloudSlot.data.unlockedRegions?.length || 1;
+      const cash = Math.floor(activeCloudSlot.data.money || 0).toLocaleString('pt-BR');
+      continueMeta.textContent = `${activeCloudSlot.name} • ${count}/${ISLANDS.length} ilhas • R$ ${cash}`;
+    }
+  }
+
+  function setAuthStatus(message, isError = false) {
+    if (!authStatus) return;
+    authStatus.textContent = message || '';
+    authStatus.dataset.error = isError ? 'true' : 'false';
+  }
+
+  function setAuthenticated(value) {
+    authenticated = Boolean(value);
+    authPanel.hidden = authenticated;
+    authenticatedPanel.hidden = !authenticated;
+    refreshContinueButton();
+  }
+
+  async function establishSession(session) {
+    setAuthStatus('Carregando seu progresso seguro...');
+    authBusy = true;
+    nativeGoogleButton.disabled = true;
+    try {
+      const result = await onSessionReady(session);
+      if (!result?.ok) {
+        throw Object.assign(new Error(result?.message || 'Não foi possível consultar o progresso da conta.'), {
+          code: result?.code || 'CLOUD_SAVE_LOAD_FAILED',
+        });
+      }
+      activeCloudSlot = result.slot || null;
+      setAuthenticated(true);
+      setAuthStatus(result.message || 'Conta conectada. Seus saves locais continuam preservados.');
+      if (result.code) {
+        continueMeta.textContent = result.message || 'Não foi possível recuperar a partida ativa.';
+      }
+    } catch (error) {
+      setAuthStatus(error.message || 'Não foi possível validar a conta. Tente novamente.', true);
+    } finally {
+      authBusy = false;
+      nativeGoogleButton.disabled = !googleIdentityService.isConfigured();
+    }
+  }
+
+  async function handleGoogleResult(result) {
+    if (result?.kind === 'account_resolution') {
+      renderAccountResolution(result.accountHint);
+      return;
+    }
+    if (result?.kind === 'authenticated') {
+      await establishSession(result.session);
+    }
+  }
+
+  function showGoogleError(error) {
+    setAuthStatus(error?.message || 'Não foi possível iniciar o login Google.', true);
+    if (!isNativeAndroid && ['GOOGLE_NONCE_EXPIRED', 'GOOGLE_NONCE_REPLAYED', 'GOOGLE_NONCE_INVALID'].includes(error?.code)) {
+      void renderWebSignIn();
+    }
+  }
+
+  async function renderWebSignIn() {
+    webGoogleFallback.hidden = false;
+    webGoogleFallback.disabled = true;
+    const rendered = await googleIdentityService.renderWebButton(
+      googleButtonContainer,
+      handleGoogleResult,
+      showGoogleError,
+    );
+    if (rendered) webGoogleFallback.hidden = true;
+  }
+
+  async function restoreSession() {
+    setAuthStatus('Verificando sua sessão...');
+    try {
+      const result = await onSessionReady(null);
+      if (!result?.ok) throw Object.assign(new Error(result?.message || 'Sessão não disponível.'), { code: result?.code });
+      activeCloudSlot = result.slot || null;
+      setAuthenticated(true);
+      setAuthStatus(result.message || 'Sessão restaurada.');
+      if (result.code) continueMeta.textContent = result.message;
+    } catch (error) {
+      setAuthenticated(false);
+      setAuthStatus(error.message || 'Conecte-se com o Google para continuar.', Boolean(error?.code && error.code !== 'AUTH_REQUIRED'));
     }
   }
 
@@ -97,6 +190,9 @@ export function createIntroMenuController({
     menuPanel.classList.add('visible');
     introSkipBtn.hidden = true;
     refreshContinueButton();
+    if (!isNativeAndroid && !authenticated) {
+      void renderWebSignIn();
+    }
     if (instant) {
       camera.position.set(58, 36, 62);
       camera.lookAt(4, 2, 2);
@@ -106,6 +202,10 @@ export function createIntroMenuController({
   function startIntro() {
     settings = saveManager.loadSettings();
     closeSubPanel();
+    setAuthenticated(false);
+    if (walletService.getSnapshot().hasActiveSession) {
+      void restoreSession();
+    }
     if (settings.skipIntro) {
       enterMenu(true);
       return;
@@ -138,6 +238,33 @@ export function createIntroMenuController({
     audio.playBack();
     closeSubPanel();
     enterMenu(false);
+    if (authenticated) void refreshCloudProgress();
+  }
+
+  async function refreshCloudProgress() {
+    activeCloudSlot = null;
+    refreshContinueButton();
+    try {
+      const result = await cloudSaveService.continueActive(saveManager);
+      if (!result.ok) {
+        const message = 'Conflito de sincronização. O save local foi preservado; importe-o como uma cópia em Configurações.';
+        continueMeta.textContent = message;
+        setAuthStatus(message, true);
+        return;
+      }
+      activeCloudSlot = result.slot || null;
+      refreshContinueButton();
+    } catch (error) {
+      if (!walletService.getSnapshot().hasActiveSession) {
+        setAuthenticated(false);
+        activeCloudSlot = null;
+        setAuthStatus('Sua sessão expirou ou foi revogada. Conecte-se novamente.', true);
+        return;
+      }
+      const message = error.message || 'Não foi possível atualizar o progresso da nuvem.';
+      continueMeta.textContent = message;
+      setAuthStatus(message, true);
+    }
   }
 
   // ---- BUTTON HANDLERS ----
@@ -147,15 +274,9 @@ export function createIntroMenuController({
   });
 
   btnContinue.addEventListener('click', () => {
-    const latest = saveManager.getLatestSlot();
-    if (!latest) return;
-    saveManager.setActiveSlot(latest.id);
-    launchGame(latest);
-  });
-
-  btnLoad.addEventListener('click', () => {
-    audio.playClick();
-    renderLoadPanel();
+    if (!authenticated || !activeCloudSlot) return;
+    saveManager.setActiveSlot(activeCloudSlot.id);
+    launchGame(activeCloudSlot);
   });
 
   btnNew.addEventListener('click', () => {
@@ -173,62 +294,125 @@ export function createIntroMenuController({
     closeSubPanel();
   });
 
-  function renderLoadPanel() {
-    const slots = saveManager.listSlots();
-    if (!slots.length) {
-      openSubPanel('CARREGAR JOGO', `
-        <div class="menu-empty">
-          <b>Nenhuma partida salva encontrada</b>
-          <p>Inicie um Novo Jogo para começar sua administração na Ilhota Jardim.</p>
-        </div>
-      `);
-      return;
+  nativeGoogleButton.addEventListener('click', async () => {
+    if (authBusy) return;
+    authBusy = true;
+    nativeGoogleButton.disabled = true;
+    setAuthStatus('Aguardando autenticação do Google...');
+    try {
+      await handleGoogleResult(await googleIdentityService.signInNative());
+    } catch (error) {
+      showGoogleError(error);
+    } finally {
+      authBusy = false;
+      nativeGoogleButton.disabled = !googleIdentityService.isConfigured();
     }
+  });
 
-    const cardsHtml = slots.map((slot) => {
-      const unlocked = slot.data.unlockedRegions?.length || 1;
-      const pct = Math.round((unlocked / ISLANDS.length) * 100);
-      const cash = Math.floor(slot.data.money || 0).toLocaleString('pt-BR');
-      const day = slot.data.dayCount || 1;
-      const staffCount = slot.data.employees?.length || 0;
-      return `
-        <div class="save-slot-card">
-          <div class="save-slot-main">
-            <b>${slot.name}</b>
-            <small>Salvo em ${formatDate(slot.updatedAt)}</small>
-            <div class="save-slot-stats">
-              <span>${unlocked}/${ISLANDS.length} ilhas (${pct}%)</span>
-              <span>R$ ${cash}</span>
-              <span>Dia ${day} • ${staffCount} func.</span>
-            </div>
-          </div>
-          <div class="save-slot-actions">
-            <button type="button" class="btn-primary" data-load-slot="${slot.id}">CARREGAR</button>
-            <button type="button" class="btn-danger" data-del-slot="${slot.id}" title="Excluir espaço">Excluir</button>
-          </div>
+  nativeGoogleButton.hidden = !isNativeAndroid;
+  nativeGoogleButton.disabled = !googleIdentityService.isConfigured();
+  webGoogleFallback.hidden = isNativeAndroid;
+
+  function renderAccountResolution(accountHint) {
+    openSubPanel('CONECTAR CONTA', `
+      <div class="menu-confirm-box">
+        <p>Esta identidade Google ainda não está associada a um jogador.</p>
+        <p class="muted-note">Você pode criar uma nova conta ou provar que já controla uma conta Ilha dos Sonhos existente para preservar o mesmo playerId e carteira.</p>
+        <div id="googleAccountHint" class="auth-menu-status"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="createGooglePlayerBtn">CRIAR NOVA CONTA</button>
+          <button type="button" class="btn-secondary" id="linkGooglePlayerBtn">VINCULAR CONTA EXISTENTE</button>
+          <button type="button" class="btn-secondary" id="cancelGoogleResolutionBtn">Cancelar</button>
         </div>
-      `;
-    }).join('');
-
-    openSubPanel('CARREGAR JOGO', `<div class="save-slot-list">${cardsHtml}</div>`);
-
-    subBody.querySelectorAll('[data-load-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const slot = saveManager.getSlotById(btn.dataset.loadSlot);
-        if (slot) {
-          saveManager.setActiveSlot(slot.id);
-          launchGame(slot);
-        }
-      });
+        <small class="auth-menu-status" id="googleResolutionError" aria-live="polite"></small>
+      </div>
+    `);
+    subBody.querySelector('#googleAccountHint').textContent = accountHint || 'Conta Google';
+    const errorEl = subBody.querySelector('#googleResolutionError');
+    subBody.querySelector('#createGooglePlayerBtn').addEventListener('click', async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        await establishSession(await googleIdentityService.createNewPlayer());
+        closeSubPanel();
+      } catch (error) {
+        errorEl.textContent = error.message || 'Não foi possível criar a conta.';
+      } finally {
+        event.currentTarget.disabled = false;
+      }
     });
+    subBody.querySelector('#linkGooglePlayerBtn').addEventListener('click', renderExistingAccountOtp);
+    subBody.querySelector('#cancelGoogleResolutionBtn').addEventListener('click', () => {
+      void googleIdentityService.clearProviderState();
+      closeSubPanel();
+    });
+  }
 
-    subBody.querySelectorAll('[data-del-slot]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        audio.playBack();
-        saveManager.deleteSlot(btn.dataset.delSlot);
-        refreshContinueButton();
-        renderLoadPanel();
-      });
+  function renderExistingAccountOtp() {
+    openSubPanel('VINCULAR CONTA EXISTENTE', `
+      <div class="menu-confirm-box">
+        <p>Informe o e-mail já associado à conta Ilha dos Sonhos. Enviaremos um código único para comprovar que você controla essa conta.</p>
+        <label class="menu-input-label">
+          <span>E-mail da conta existente</span>
+          <input type="email" id="existingAccountEmail" autocomplete="email" required />
+        </label>
+        <small class="auth-menu-status" id="existingAccountError" aria-live="polite"></small>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="requestExistingOtpBtn">ENVIAR CÓDIGO</button>
+          <button type="button" class="btn-secondary" id="backGoogleResolutionBtn">Voltar</button>
+        </div>
+      </div>
+    `);
+    const emailInput = subBody.querySelector('#existingAccountEmail');
+    const errorEl = subBody.querySelector('#existingAccountError');
+    subBody.querySelector('#requestExistingOtpBtn').addEventListener('click', async (event) => {
+      const email = emailInput.value.trim();
+      if (!emailInput.reportValidity()) return;
+      event.currentTarget.disabled = true;
+      try {
+        const result = await googleIdentityService.requestExistingAccountOtp(email);
+        renderExistingOtpCode(result.accountHint);
+      } catch (error) {
+        errorEl.textContent = error.message || 'Não foi possível enviar o código.';
+        event.currentTarget.disabled = false;
+      }
+    });
+    subBody.querySelector('#backGoogleResolutionBtn').addEventListener('click', () => renderAccountResolution('Conta Google'));
+  }
+
+  function renderExistingOtpCode(accountHint) {
+    openSubPanel('CONFIRMAR CONTA EXISTENTE', `
+      <div class="menu-confirm-box">
+        <p>Informe o código enviado para <b id="existingOtpHint"></b>. Ele será usado somente para vincular esta identidade Google à conta que você já controla.</p>
+        <label class="menu-input-label">
+          <span>Código de verificação</span>
+          <input type="text" id="existingAccountOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required />
+        </label>
+        <small class="auth-menu-status" id="existingOtpError" aria-live="polite"></small>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="verifyExistingOtpBtn">CONFIRMAR VÍNCULO</button>
+          <button type="button" class="btn-secondary" id="cancelExistingOtpBtn">Cancelar</button>
+        </div>
+      </div>
+    `);
+    subBody.querySelector('#existingOtpHint').textContent = accountHint || 'seu e-mail';
+    const codeInput = subBody.querySelector('#existingAccountOtp');
+    const errorEl = subBody.querySelector('#existingOtpError');
+    subBody.querySelector('#verifyExistingOtpBtn').addEventListener('click', async (event) => {
+      if (!codeInput.reportValidity()) return;
+      event.currentTarget.disabled = true;
+      try {
+        await establishSession(await googleIdentityService.linkExistingAccount(codeInput.value));
+        codeInput.value = '';
+        closeSubPanel();
+      } catch (error) {
+        codeInput.value = '';
+        errorEl.textContent = error.message || 'Não foi possível confirmar o vínculo.';
+        event.currentTarget.disabled = false;
+      }
+    });
+    subBody.querySelector('#cancelExistingOtpBtn').addEventListener('click', () => {
+      void googleIdentityService.clearProviderState();
+      closeSubPanel();
     });
   }
 
@@ -251,7 +435,8 @@ export function createIntroMenuController({
 
     const nameInput = subBody.querySelector('#newSlotName');
     const errEl = subBody.querySelector('#newSlotError');
-    const tryCreate = () => {
+    const tryCreate = async () => {
+      if (!authenticated || authBusy) return;
       const chosenName = (nameInput?.value || '').trim();
       if (!chosenName) {
         audio.playBack();
@@ -259,13 +444,20 @@ export function createIntroMenuController({
         nameInput?.focus();
         return;
       }
-      const slot = saveManager.createNewSlot(chosenName);
-      if (!slot) {
-        if (errEl) errEl.textContent = 'Não foi possível criar a partida. Informe um nome válido.';
-        return;
+      authBusy = true;
+      const createButton = subBody.querySelector('#confirmNewGameBtn');
+      createButton.disabled = true;
+      try {
+        const slot = await cloudSaveService.createNewGame(chosenName, saveManager);
+        activeCloudSlot = slot;
+        refreshContinueButton();
+        launchGame(slot);
+      } catch (error) {
+        if (errEl) errEl.textContent = error.message || 'Não foi possível criar a partida na nuvem.';
+      } finally {
+        authBusy = false;
+        createButton.disabled = false;
       }
-      refreshContinueButton();
-      launchGame(slot);
     };
 
     nameInput?.addEventListener('input', () => {
@@ -288,8 +480,27 @@ export function createIntroMenuController({
   function renderSettingsPanel() {
     settings = saveManager.loadSettings();
     const isFs = Boolean(document.fullscreenElement);
+    const localSlots = saveManager.listSlots();
+    const importCards = localSlots.length
+      ? localSlots.map((slot) => `
+        <div class="cloud-save-import-card">
+          <b>${escapeHtml(slot.name)}</b>
+          <label><input type="checkbox" data-import-consent="${escapeHtml(slot.id)}" /> Copiar este save para a nuvem. O original local não será removido.</label>
+          <button type="button" class="btn-secondary" data-import-slot="${escapeHtml(slot.id)}">IMPORTAR CÓPIA</button>
+        </div>
+      `).join('')
+      : '<p>Nenhum save local disponível para importação.</p>';
 
     openSubPanel('CONFIGURAÇÕES', `
+      <section class="cloud-save-imports">
+        <div class="setting-row">
+          <div><b>Conta conectada</b><small>Progresso na nuvem separado da carteira.</small></div>
+          <button type="button" class="btn-secondary" id="signOutGoogleBtn">SAIR DA CONTA</button>
+        </div>
+        <p>Os saves locais existentes não foram enviados nem vinculados automaticamente. Para migrar, marque o consentimento no save escolhido; a nuvem criará uma nova cópia e preservará o original.</p>
+        <div id="cloudImportList">${importCards}</div>
+        <small class="auth-menu-status" id="cloudImportStatus" aria-live="polite"></small>
+      </section>
       <div class="settings-grid">
         <div class="setting-row">
           <div><b>Música</b><small>Trilha ambiente tropical</small></div>
@@ -362,6 +573,53 @@ export function createIntroMenuController({
         </div>
       </div>
     `);
+
+    subBody.querySelector('#signOutGoogleBtn').addEventListener('click', async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        const result = await onLogout();
+        activeCloudSlot = null;
+        setAuthenticated(false);
+        closeSubPanel();
+        setAuthStatus(result?.ok === false
+          ? 'Sessão encerrada neste dispositivo, mas a revogação no servidor não foi confirmada.'
+          : 'Sessão encerrada.');
+        if (result?.ok === false) authStatus.dataset.error = 'true';
+        try {
+          await googleIdentityService.clearProviderState();
+        } catch {
+          setAuthStatus('Sessão encerrada, mas o estado do provedor Google não pôde ser limpo neste dispositivo.', true);
+        }
+      } catch (error) {
+        setAuthStatus(error.message || 'Não foi possível encerrar a sessão Google.', true);
+      } finally {
+        event.currentTarget.disabled = false;
+      }
+    });
+
+    subBody.querySelectorAll('[data-import-slot]').forEach((button) => {
+      const slotId = button.dataset.importSlot;
+      const consent = Array.from(subBody.querySelectorAll('[data-import-consent]'))
+        .find((checkbox) => checkbox.dataset.importConsent === slotId);
+      const status = subBody.querySelector('#cloudImportStatus');
+      consent.addEventListener('change', () => { button.disabled = !consent.checked; });
+      button.disabled = !consent.checked;
+      button.addEventListener('click', async () => {
+        if (!consent.checked) return;
+        button.disabled = true;
+        status.textContent = 'Criando uma cópia segura na nuvem...';
+        try {
+          const localSlot = saveManager.getSlotById(slotId);
+          await cloudSaveService.importLocalSlot(localSlot, saveManager, consent.checked);
+          status.textContent = 'Cópia importada. O save local original foi preservado.';
+          activeCloudSlot = saveManager.getSlotById(slotId);
+          refreshContinueButton();
+        } catch (error) {
+          status.textContent = error.message || 'Não foi possível importar o save.';
+          button.disabled = false;
+        }
+      });
+    });
 
     const applyAndSave = () => {
       saveManager.saveSettings(settings);
@@ -485,6 +743,7 @@ export function createIntroMenuController({
   return {
     startIntro,
     returnToMenu,
+    refreshCloudProgress,
     updateCamera,
     getMode: () => mode,
     isPlaying: () => mode === 'playing',

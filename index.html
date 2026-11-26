@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#071a2d" />
     <title>Ilha dos Sonhos</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
     <div id="game" class="in-menu">
@@ -21,19 +22,25 @@
           </div>
 
           <nav class="main-menu-panel" id="mainMenuPanel" aria-label="Opções principais">
-            <button type="button" class="menu-btn primary" id="btnMenuContinue">
-              <span class="menu-btn-label">CONTINUAR</span>
-              <small id="continueMeta">Nenhuma partida salva</small>
-            </button>
-            <button type="button" class="menu-btn" id="btnMenuLoad">
-              <span class="menu-btn-label">CARREGAR JOGO</span>
-            </button>
-            <button type="button" class="menu-btn" id="btnMenuNew">
-              <span class="menu-btn-label">NOVO JOGO</span>
-            </button>
-            <button type="button" class="menu-btn" id="btnMenuSettings">
-              <span class="menu-btn-label">CONFIGURAÇÕES</span>
-            </button>
+            <div class="auth-menu-panel" id="authMenuPanel">
+              <b class="auth-menu-title">CONECTAR COM GOOGLE</b>
+              <div id="googleSignInContainer" class="google-signin-container"></div>
+              <button type="button" class="google-native-signin" id="googleWebSignInFallback" disabled>CONECTAR COM GOOGLE</button>
+              <button type="button" class="google-native-signin" id="googleNativeSignInBtn" hidden>CONECTAR COM GOOGLE</button>
+              <p class="auth-menu-status" id="authMenuStatus" aria-live="polite"></p>
+            </div>
+            <div class="authenticated-menu-panel" id="authenticatedMenuPanel" hidden>
+              <button type="button" class="menu-btn primary" id="btnMenuContinue" disabled>
+                <span class="menu-btn-label">CONTINUAR</span>
+                <small id="continueMeta">Verificando progresso na nuvem...</small>
+              </button>
+              <button type="button" class="menu-btn" id="btnMenuNew">
+                <span class="menu-btn-label">NOVO JOGO</span>
+              </button>
+              <button type="button" class="menu-btn" id="btnMenuSettings">
+                <span class="menu-btn-label">CONFIGURAÇÕES</span>
+              </button>
+            </div>
           </nav>
         </div>
 

@@ -1,4 +1,4 @@
-name: Deploy Official Site & Web Game (Public Distribution Only)
+name: Deploy Official Website & Web Game
 
 on:
   workflow_dispatch:
@@ -9,8 +9,16 @@ permissions:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Require configured Google OAuth client ID
+        run: |
+          if [ -z "$VITE_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Set the GOOGLE_OAUTH_WEB_CLIENT_ID Actions variable before building the web game."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -18,52 +26,50 @@ jobs:
       - run: npm ci
       - run: npm run build:web
 
-      - name: Include Existing Official Signed APK in site-dist/downloads/
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
-        run: |
-          mkdir -p site-dist/downloads
-          LATEST_TAG=$(gh release view --repo richardfxs/ilha-dos-sonhos-releases --json tagName --jq '.tagName')
-          echo "Fetching existing official signed APK from release $LATEST_TAG..."
-          gh release download "$LATEST_TAG" --repo richardfxs/ilha-dos-sonhos-releases --pattern "ilha-dos-sonhos.apk" --dir site-dist/downloads --clobber
-          test -s site-dist/downloads/ilha-dos-sonhos.apk
-          APK_SIZE=$(stat -c%s site-dist/downloads/ilha-dos-sonhos.apk)
-          CLEAN_VER="${LATEST_TAG#v}"
-          printf '{"version":"%s","fileName":"ilha-dos-sonhos.apk","sizeBytes":%s}\n' "$CLEAN_VER" "$APK_SIZE" > site-dist/downloads/meta.json
-          echo "Included official APK ($APK_SIZE bytes) and meta.json for v$CLEAN_VER"
-
-      - name: Verify Public Web Bundle, Official APK, CNAME & 64 GLBs
+      - name: Verify Web-only bundle, CNAME & 64 GLBs
         run: |
           test -f site-dist/CNAME
           test -f site-dist/index.html
           test -f site-dist/download.html
           test -f site-dist/jogar/index.html
-          test -s site-dist/downloads/ilha-dos-sonhos.apk
-          test -f site-dist/downloads/meta.json
+          test ! -e site-dist/downloads
+          grep -Fq 'id="btnDirectApk"' site-dist/index.html
+          grep -Fq 'id="btnDownloadApk"' site-dist/download.html
+          grep -Fq 'href="./downloads/ilha-dos-sonhos.apk"' site-dist/download.html
+          grep -Fq "const APK_SAME_ORIGIN_URL = './downloads/ilha-dos-sonhos.apk';" site-dist/site.js
+          if find site-dist -type f \( -iname '*.apk' -o -iname '*.aab' \) -print -quit | grep -q .; then
+            echo "::error::The Web publication bundle must not contain Android packages."
+            exit 1
+          fi
           GLB_COUNT=$(find site-dist/jogar/assets/models -name '*.glb' | wc -l)
           echo "Web GLB count: $GLB_COUNT"
           test "$GLB_COUNT" -eq 64
 
-      - name: Publish Static site-dist to richardfxs/ilha-dos-sonhos-releases (gh-pages)
+      - name: Publish website and Web game without touching Android packages
         env:
           DEPLOY_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
         run: |
+          set -euo pipefail
           if [ -z "$DEPLOY_TOKEN" ]; then
-            echo "::error::RELEASES_DEPLOY_TOKEN secret is required to publish static site-dist/ to richardfxs/ilha-dos-sonhos-releases without exposing source code."
+            echo "::error::RELEASES_DEPLOY_TOKEN secret is required to publish the website and Web game."
             exit 1
           fi
-          cd site-dist
+          git clone --filter=blob:none --sparse --depth=1 --branch gh-pages \
+            "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" pages-publish
+          cd pages-publish
+          git sparse-checkout set --cone assets jogar
+          cp -a ../site-dist/. .
           touch .nojekyll
-          git init -b gh-pages
           git config user.name "Ilha dos Sonhos Release Bot"
           git config user.email "richardfxs@users.noreply.github.com"
-          git add -A
-          git commit -m "deploy: official website, direct APK download & web game (static build only)"
-          git push --force "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" gh-pages
-      - name: Ensure GitHub Pages is enabled on gh-pages branch
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
-        run: |
-          gh api repos/richardfxs/ilha-dos-sonhos-releases/pages >/dev/null 2>&1 || \
-          gh api --method POST repos/richardfxs/ilha-dos-sonhos-releases/pages \
-            -f source[branch]=gh-pages -f source[path]=/ >/dev/null 2>&1 || true
+          git add -A -- .nojekyll CNAME ads.txt download.html index.html privacidade.html site.css site.js sobre.html suporte.html updates.json assets jogar
+          if git diff --cached --name-only | grep -Ei '(^|/)downloads/|\.apk$|\.aab$'; then
+            echo "::error::The website deployment must not change Android package files or the downloads directory."
+            exit 1
+          fi
+          if git diff --cached --quiet; then
+            echo "No website or Web game changes to publish."
+            exit 0
+          fi
+          git commit -m "deploy: official website and Web game"
+          git push origin gh-pages

@@ -5,6 +5,7 @@
 
 export const CURRENCY_CODE = 'BRL';
 export const GAME_CURRENCY_SYMBOL = 'R$';
+export const GOOGLE_OAUTH_WEB_CLIENT_ID = String(import.meta.env?.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
 
 /**
  * Approved Coin Packs (single in-game currency, no VIP / no subscriptions / no 2nd currency).

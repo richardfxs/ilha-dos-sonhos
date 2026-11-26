@@ -44,6 +44,8 @@ import { showDiscreetUpdatePopup } from './platform/updatePopup.js';
 import { createWalletService } from './monetization/wallet.js';
 import { createStoreModalController } from './monetization/storeModal.js';
 import { createBoatRewardedAdSystem } from './monetization/boatRewardedAds.js';
+import { createGoogleIdentityService } from './monetization/googleIdentity.js';
+import { createCloudSaveService } from './systems/cloudSaveService.js';
 import './style.css';
 
 const saveManager = createSaveManager();
@@ -426,6 +428,12 @@ const walletService = createWalletService({
   },
 });
 
+const googleIdentityService = createGoogleIdentityService();
+const cloudSaveService = createCloudSaveService({
+  walletService,
+  onError: ({ code }) => showToast(`A sincronização na nuvem falhou (${code}). O save local permanece intacto.`),
+});
+
 const storeModal = createStoreModalController({
   modalEl: document.querySelector('#storeModal'),
   bodyEl: document.querySelector('#storeModalBody'),
@@ -766,7 +774,8 @@ function syncRegionVisualsImmediate() {
 // 8. MULTI-SLOT SAVE / LOAD & SESSION LIFECYCLE
 function saveState() {
   if (!activeSlotId) return;
-  saveManager.saveToSlot(activeSlotId, {
+  const data = {
+    version: 3,
     money: gameState.money,
     unlockedRegions: Array.from(gameState.unlockedRegions),
     employees: gameState.employees.map(({ uid, roleId, islandId }) => ({ uid, roleId, islandId })),
@@ -787,7 +796,18 @@ function saveState() {
     voyageRevenue: gameState.voyageRevenue,
     hour: dayNight.getHour(),
     dayCount: dayNight.getDayCount(),
-  });
+  };
+  saveManager.saveToSlot(activeSlotId, data);
+  if (walletService.getSnapshot().hasActiveSession) {
+    try {
+      const result = cloudSaveService.scheduleSave(activeSlotId, data);
+      if (!result.ok && result.code !== 'CLOUD_SAVE_NOT_LINKED') {
+        showToast('O progresso foi salvo neste dispositivo, mas não está vinculado à nuvem.');
+      }
+    } catch (error) {
+      showToast(error.message || 'O progresso local foi salvo, mas a sincronização não pôde ser preparada.');
+    }
+  }
 }
 
 function startSlotSession(slot) {
@@ -942,8 +962,61 @@ const introMenu = createIntroMenuController({
   camera,
   saveManager,
   audio,
+  googleIdentityService,
+  walletService,
+  cloudSaveService,
+  isNativeAndroid: isCapacitorAndroid(),
+  onSessionReady: async (session) => {
+    if (session) {
+      const accepted = walletService.acceptAuthenticatedSession(session);
+      if (!accepted.ok) return accepted;
+    }
+    let result;
+    try {
+      result = await cloudSaveService.continueActive(saveManager);
+    } catch (error) {
+      if (!walletService.getSnapshot().hasActiveSession) {
+        return { ok: false, code: error.code || 'AUTH_REQUIRED', message: 'A sessão expirou. Conecte-se novamente.' };
+      }
+      return {
+        ok: true,
+        slot: null,
+        code: error.code || 'CLOUD_SAVE_LOAD_FAILED',
+        message: 'Conta autenticada, mas a nuvem está indisponível. Tente novamente antes de continuar.',
+      };
+    }
+    if (!result.ok) {
+      return {
+        ok: true,
+        code: result.code,
+        slot: null,
+        message: result.code === 'SAVE_VERSION_CONFLICT'
+          ? 'Há alterações locais e na nuvem. O save local foi preservado; importe-o como uma cópia após escolher explicitamente.'
+          : 'Não foi possível carregar o progresso da nuvem. Tente novamente antes de continuar.',
+      };
+    }
+    return {
+      ok: true,
+      slot: result.slot,
+      message: result.slot
+        ? 'Conta conectada. O progresso ativo foi recuperado da nuvem.'
+        : 'Conta conectada. Não há partida ativa; seus saves locais continuam preservados.',
+    };
+  },
+  onLogout: async () => {
+    const syncResults = await cloudSaveService.flush();
+    const revoked = await walletService.revokeSession();
+    return {
+      ...revoked,
+      ok: revoked.ok && syncResults.every((result) => result?.ok !== false),
+    };
+  },
   onApplySettings: applyGraphicsSettings,
   onStartSlot: startSlotSession,
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void cloudSaveService.flush();
 });
 
 const inGameMenu = createInGameMenuController({

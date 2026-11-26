@@ -381,22 +381,75 @@ export function createWalletService({
     cache.account.linked = false;
     persistCache();
 
+    let revokeResult = { ok: !tok };
     if (tok && apiBase && isOnlineFn()) {
       try {
-        await fetchFn(`${apiBase}/v1/identity/session/revoke`, {
+        const res = await fetchFn(`${apiBase}/v1/identity/session/revoke`, {
           method: 'POST',
           headers: { authorization: `Bearer ${tok}` },
         });
+        const data = await res.json().catch(() => ({}));
+        revokeResult = res.ok && data?.ok
+          ? { ok: true }
+          : { ok: false, code: data?.code || `HTTP_${res.status}` };
       } catch {
-        // Local session already cleared
+        revokeResult = { ok: false, code: 'SESSION_REVOKE_FAILED' };
       }
+    } else if (tok) {
+      revokeResult = { ok: false, code: 'OFFLINE' };
     }
 
     setStatus(
-      capabilities.billingAvailable ? STORE_STATES.CONFIRMED : STORE_STATES.UNAVAILABLE,
-      'Sessão encerrada com segurança neste dispositivo. Seu progresso local continua intacto.',
+      revokeResult.ok
+        ? (capabilities.billingAvailable ? STORE_STATES.CONFIRMED : STORE_STATES.UNAVAILABLE)
+        : STORE_STATES.ERROR,
+      revokeResult.ok
+        ? 'Sessão encerrada com segurança neste dispositivo. Seu progresso local continua intacto.'
+        : 'Sessão removida deste dispositivo, mas não foi possível confirmar a revogação no servidor.',
+      revokeResult.ok ? null : revokeResult.code,
     );
-    return { ok: true };
+    return revokeResult;
+  }
+
+  function acceptAuthenticatedSession(data) {
+    if (!data?.ok || typeof data.playerId !== 'string' || typeof data.sessionToken !== 'string' || !data.sessionToken.includes('.')) {
+      return { ok: false, code: 'INVALID_AUTH_SESSION' };
+    }
+
+    if (cache.account.accountId && cache.account.accountId !== data.playerId) {
+      cache.serverConfirmedBalanceTotal = 0;
+      cache.lastSyncedAt = null;
+      cache.claimedBySlot = {};
+      cache.transactions = [];
+    }
+    saveSessionToken(data.sessionToken);
+    cache.account = {
+      linked: true,
+      accountId: data.playerId,
+      recoveryMethod: 'google_oidc',
+      accountHint: typeof data.accountHint === 'string' ? data.accountHint : 'Conta Google',
+    };
+    persistCache();
+    setStatus(
+      STORE_STATES.CONFIRMED,
+      `Conta autenticada (${cache.account.accountHint}). Carteira e saves permanecem separados.`,
+    );
+    return { ok: true, playerId: data.playerId, accountHint: cache.account.accountHint };
+  }
+
+  async function fetchWithSession(path, options = {}) {
+    if (!apiBase || !sessionToken || !cache.account.linked) {
+      throw Object.assign(new Error('Autenticação necessária.'), { code: 'AUTH_REQUIRED' });
+    }
+    const res = await fetchFn(`${apiBase}${path}`, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        authorization: `Bearer ${sessionToken}`,
+      },
+    });
+    if (res.status === 401) clearExpiredSession();
+    return res;
   }
 
   /**
@@ -650,6 +703,8 @@ export function createWalletService({
     verifyEmailOtp,
     linkActiveSlot,
     revokeSession,
+    acceptAuthenticatedSession,
+    fetchWithSession,
     requestPackPurchase,
     reconcileWithServer,
     handleCheckoutReturnParam,
