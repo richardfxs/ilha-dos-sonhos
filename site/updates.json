@@ -2,7 +2,7 @@
   "current": {
     "version": "1.2.3",
     "date": "26 de novembro de 2026",
-    "title": "Atualização geral: HUD, loja e sincronização",
-    "summary": "Atualiza a experiência do jogo Web e Android, aprimora o acesso à Loja, separa a checagem de atualização do APK para Android e reforça a sincronização e integridade dos pagamentos em homologação."
+    "title": "HUD e Loja aprimorados; atualizador Android corrigido",
+    "summary": "Traz o botão dedicado da Loja e melhorias no HUD, remove do navegador o aviso de atualização do APK e alinha a versão do site e do jogo Web com o Android."
   }
 }
