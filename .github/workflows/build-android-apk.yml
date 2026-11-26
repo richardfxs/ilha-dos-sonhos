@@ -95,22 +95,65 @@ jobs:
           BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_FILE")
           printf '%s\n' "$BADGING" | grep -Eq "^package: name='com\.ilhadossonhos\.app' versionCode='106' versionName='1\.2\.1'"
           "$BUILD_TOOLS_DIR/aapt2" dump xmltree "$APK_FILE" --file AndroidManifest.xml | grep -i "screenOrientation"
-          "$BUILD_TOOLS_DIR/apksigner" verify "$APK_FILE" >/dev/null
 
           OLD_APK="${RUNNER_TEMP}/current-official.apk"
           curl --fail --location --silent --show-error \
             "https://ilhadossonhos.online/downloads/ilha-dos-sonhos.apk" \
             --output "$OLD_APK"
-          OLD_SIGNER=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$OLD_APK" 2>&1 |
-            awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $2; exit }')
-          NEW_SIGNER=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK_FILE" 2>&1 |
-            awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $2; exit }')
-          if [ -z "$OLD_SIGNER" ] || [ -z "$NEW_SIGNER" ] || [ "$OLD_SIGNER" != "$NEW_SIGNER" ]; then
-            echo "::error::The new APK signer does not match the currently published official APK."
+
+          extract_signers() {
+            local apk_label="$1"
+            local apk_path="$2"
+            local certificate_output
+            local signer_fingerprints
+
+            if ! "$BUILD_TOOLS_DIR/apksigner" verify "$apk_path" >/dev/null 2>&1; then
+              echo "::error::$apk_label APK failed apksigner verify." >&2
+              return 1
+            fi
+            echo "$apk_label APK: apksigner verify passed." >&2
+
+            if ! certificate_output=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$apk_path" 2>&1); then
+              echo "::error::$apk_label APK certificate extraction command failed." >&2
+              return 1
+            fi
+
+            if ! signer_fingerprints=$(printf '%s\n' "$certificate_output" |
+              awk -F': ' '
+                /^Signer #[0-9]+ certificate SHA-256 digest:/ {
+                  fingerprint = tolower($2)
+                  gsub(/^[[:space:]]+|[[:space:]]+$/, "", fingerprint)
+                  if (length(fingerprint) != 64 || fingerprint !~ /^[0-9a-f]+$/) {
+                    invalid = 1
+                    next
+                  }
+                  print fingerprint
+                }
+                END { if (invalid) exit 1 }
+              ' | LC_ALL=C sort -u); then
+              echo "::error::$apk_label APK signer fingerprint extraction was invalid." >&2
+              return 1
+            fi
+            if [ -z "$signer_fingerprints" ]; then
+              echo "::error::$apk_label APK signer fingerprint extraction was empty." >&2
+              return 1
+            fi
+            echo "$apk_label APK: signer fingerprint extraction valid." >&2
+            printf '%s\n' "$signer_fingerprints"
+          }
+
+          if ! OLD_SIGNERS=$(extract_signers "Current official" "$OLD_APK"); then
+            exit 1
+          fi
+          if ! NEW_SIGNERS=$(extract_signers "New release" "$APK_FILE"); then
+            exit 1
+          fi
+          if [ "$OLD_SIGNERS" != "$NEW_SIGNERS" ]; then
+            echo "::error::Signer sets differ; publication blocked."
             exit 1
           fi
           rm -f "$OLD_APK"
-          echo "Package/version, release signature, existing signer, orientation and 64 GLBs validated."
+          echo "Signer sets are identical; publication may continue."
 
       - uses: actions/upload-artifact@v4
         with:
