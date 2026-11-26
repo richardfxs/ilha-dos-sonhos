@@ -2347,16 +2347,18 @@ function animate(now) {
 
 buildArchipelago().then(() => {
   requestAnimationFrame(animate);
-  // Non-blocking official update check (never blocks boot if offline or unavailable)
-  checkForOfficialUpdate().then((res) => {
-    if (res.status === 'update_available') {
-      showDiscreetUpdatePopup(res, {
-        onBeforeWebReload: () => {
-          try { persistActiveSlot?.('auto'); } catch {}
-        },
-      });
-    }
-  }).catch(() => {});
+  // APK update checks belong exclusively to the native Android app; web builds update through the website deployment.
+  if (isCapacitorAndroid()) {
+    checkForOfficialUpdate().then((res) => {
+      if (res.status === 'update_available') {
+        showDiscreetUpdatePopup(res, {
+          onBeforeWebReload: () => {
+            try { persistActiveSlot?.('auto'); } catch {}
+          },
+        });
+      }
+    }).catch(() => {});
+  }
 }).catch((err) => {
   console.error('Erro fatal na inicialização de Ilha dos Sonhos:', err);
   showBootErrorFallback(err);
