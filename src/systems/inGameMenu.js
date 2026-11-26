@@ -2,7 +2,6 @@ import { APP_IDENTITY } from '../platform/version.js';
 import { checkForOfficialUpdate } from '../platform/updater.js';
 import { showDiscreetUpdatePopup } from '../platform/updatePopup.js';
 import { isCapacitorAndroid } from '../platform/platform.js';
-import { isCapacitorAndroid } from '../platform/platform.js';
 
 /**
  * In-Game Settings & Control Menu Controller.
