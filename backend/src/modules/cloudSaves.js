@@ -30,7 +30,6 @@ async function authenticate(request, env, jsonResponse, nowMs) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   const session = await verifySessionToken(token, env.SESSION_SIGNING_SECRET, env.DB, nowMs);
   if (!session.valid) {
-    jsonResponse({ ok: false, code: session.reason || 'UNAUTHORIZED' }, 401);
     return { response: jsonResponse({ ok: false, code: session.reason || 'UNAUTHORIZED' }, 401) };
   }
   return { session };
