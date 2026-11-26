@@ -190,6 +190,8 @@ export function createCloudSaveService({
   }
 
   async function loadCloudSave(cloudSaveId, saveManager) {
+    const flushed = await flush();
+    if (flushed.some((result) => result?.ok === false)) throw Object.assign(new Error('Sincronize o progresso atual antes de trocar de partida.'), { code: 'CLOUD_SAVE_FLUSH_FAILED' });
     await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}/activate`, { method: 'POST' });
     const result = await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}`, { method: 'GET' });
     const cloudSave = result.save;
@@ -208,6 +210,11 @@ export function createCloudSaveService({
   }
 
   async function deleteCloudSave(cloudSaveId, saveManager) {
+    const entryBeforeDelete = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSaveId);
+    if (entryBeforeDelete) {
+      const flushed = await flushLocalSlot(entryBeforeDelete[0]);
+      if (!flushed.ok) throw Object.assign(new Error('Não foi possível sincronizar esta partida antes da exclusão.'), { code: flushed.code || 'CLOUD_SAVE_FLUSH_FAILED' });
+    }
     const result = await request(`/v1/saves/${encodeURIComponent(cloudSaveId)}`, { method: 'DELETE' });
     const entry = Object.entries(refs).find(([, ref]) => ref?.cloudSaveId === cloudSaveId);
     if (entry) {
