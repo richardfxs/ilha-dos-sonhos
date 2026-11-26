@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
-      APP_VERSION_CODE: '106'
-      APP_VERSION_NAME: '1.2.1'
+      APP_VERSION_CODE: '107'
+      APP_VERSION_NAME: '1.2.2'
     steps:
       - uses: actions/checkout@v4
       - name: Require configured Google OAuth client ID
@@ -96,7 +96,7 @@ jobs:
 
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
           BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_FILE")
-          printf '%s\n' "$BADGING" | grep -Eq "^package: name='com\.ilhadossonhos\.app' versionCode='106' versionName='1\.2\.1'"
+          printf '%s\n' "$BADGING" | grep -Eq "^package: name='com\.ilhadossonhos\.app' versionCode='107' versionName='1\.2\.2'"
           "$BUILD_TOOLS_DIR/aapt2" dump xmltree "$APK_FILE" --file AndroidManifest.xml | grep -i "screenOrientation"
 
           OLD_APK="${RUNNER_TEMP}/current-official.apk"
