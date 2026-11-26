@@ -1,6 +1,7 @@
 import { APP_IDENTITY } from '../platform/version.js';
 import { checkForOfficialUpdate } from '../platform/updater.js';
 import { showDiscreetUpdatePopup } from '../platform/updatePopup.js';
+import { isCapacitorAndroid } from '../platform/platform.js';
 
 /**
  * In-Game Settings & Control Menu Controller.
@@ -43,10 +44,10 @@ export function createInGameMenuController({
         <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
         <span>VOLTAR AO MENU PRINCIPAL</span>
       </button>
-      <button type="button" class="ingame-opt-btn" id="igCheckUpdate">
+      ${isCapacitorAndroid() ? `<button type="button" class="ingame-opt-btn" id="igCheckUpdate">
         <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
         <span>ATUALIZAÇÕES (v${APP_IDENTITY.version})</span>
-      </button>
+      </button>` : ''}
       <button type="button" class="ingame-opt-btn danger" id="igExit">
         <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         <span>SAIR DO JOGO</span>
@@ -65,7 +66,7 @@ export function createInGameMenuController({
       audio.playClick();
       renderConfirmMainMenu();
     });
-    bodyEl.querySelector('#igCheckUpdate').addEventListener('click', () => {
+    bodyEl.querySelector('#igCheckUpdate')?.addEventListener('click', () => {
       audio.playClick();
       renderUpdateView();
     });
