@@ -2,6 +2,12 @@ name: Deploy Official Website & Web Game
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - index.html
+      - src/style.css
 
 permissions:
   contents: read
