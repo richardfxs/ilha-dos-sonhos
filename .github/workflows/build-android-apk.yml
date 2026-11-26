@@ -12,8 +12,18 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
+      APP_VERSION_CODE: '106'
+      APP_VERSION_NAME: '1.2.1'
     steps:
       - uses: actions/checkout@v4
+      - name: Require configured Google OAuth client ID
+        run: |
+          if [ -z "$VITE_GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::error::Set the GOOGLE_OAUTH_WEB_CLIENT_ID Actions variable before building an Android release."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,6 +83,7 @@ jobs:
 
       - name: Verify Signed Release APK (Integrity, 64 GLBs, Package, Landscape & Signature)
         run: |
+          set -euo pipefail
           APK_FILE="ilha-dos-sonhos.apk"
           echo "Verifying $APK_FILE ($(du -h "$APK_FILE" | cut -f1)) and ilha-dos-sonhos.aab ($(du -h ilha-dos-sonhos.aab | cut -f1))"
           test -s ilha-dos-sonhos.aab
@@ -81,9 +92,25 @@ jobs:
           test "$GLB_COUNT" -eq 64
 
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
-          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_FILE" | grep -E "package:|application-label:"
+          BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_FILE")
+          printf '%s\n' "$BADGING" | grep -Eq "^package: name='com\.ilhadossonhos\.app' versionCode='106' versionName='1\.2\.1'"
           "$BUILD_TOOLS_DIR/aapt2" dump xmltree "$APK_FILE" --file AndroidManifest.xml | grep -i "screenOrientation"
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK_FILE"
+          "$BUILD_TOOLS_DIR/apksigner" verify "$APK_FILE" >/dev/null
+
+          OLD_APK="${RUNNER_TEMP}/current-official.apk"
+          curl --fail --location --silent --show-error \
+            "https://ilhadossonhos.online/downloads/ilha-dos-sonhos.apk" \
+            --output "$OLD_APK"
+          OLD_SIGNER=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$OLD_APK" 2>&1 |
+            awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $2; exit }')
+          NEW_SIGNER=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK_FILE" 2>&1 |
+            awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print $2; exit }')
+          if [ -z "$OLD_SIGNER" ] || [ -z "$NEW_SIGNER" ] || [ "$OLD_SIGNER" != "$NEW_SIGNER" ]; then
+            echo "::error::The new APK signer does not match the currently published official APK."
+            exit 1
+          fi
+          rm -f "$OLD_APK"
+          echo "Package/version, release signature, existing signer, orientation and 64 GLBs validated."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,3 +136,28 @@ jobs:
           NOTES=$(node -e "try{const d=require('./site/updates.json').current;console.log(d.title + ' — ' + d.summary);}catch{console.log('Lançamento oficial ' + process.env.TAG + ' de Ilha dos Sonhos para Android (orientação horizontal) e Web.');}")
           gh release view "$TAG" --repo "$DIST_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$DIST_REPO" --title "Ilha dos Sonhos $TAG" --notes "$NOTES"
           gh release upload "$TAG" ilha-dos-sonhos.apk --repo "$DIST_REPO" --clobber
+
+      - name: Update fixed APK download without changing other Pages files
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          DEPLOY_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_TOKEN:?RELEASES_DEPLOY_TOKEN secret is required}"
+          TAG="${GITHUB_REF#refs/tags/}"
+          git clone --filter=blob:none --sparse --depth=1 --branch gh-pages \
+            "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" pages-publish
+          cd pages-publish
+          git sparse-checkout set --cone downloads
+          mkdir -p downloads
+          cp ../ilha-dos-sonhos.apk downloads/ilha-dos-sonhos.apk
+          git config user.name "Ilha dos Sonhos Release Bot"
+          git config user.email "richardfxs@users.noreply.github.com"
+          git add -- downloads/ilha-dos-sonhos.apk
+          STAGED_PATHS=$(git diff --cached --name-only)
+          if [ "$STAGED_PATHS" != "downloads/ilha-dos-sonhos.apk" ]; then
+            echo "::error::Refusing to publish paths other than downloads/ilha-dos-sonhos.apk."
+            exit 1
+          fi
+          git commit -m "release: update fixed APK download to ${TAG}"
+          git push origin gh-pages

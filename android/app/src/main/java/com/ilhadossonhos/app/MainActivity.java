@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(GoogleCredentialPlugin.class);
         registerPlugin(NativeUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         NativeUpdaterPlugin.cleanupTempApks(this);
