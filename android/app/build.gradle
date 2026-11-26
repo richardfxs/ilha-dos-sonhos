@@ -7,8 +7,8 @@ android {
         applicationId "com.ilhadossonhos.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("APP_VERSION_CODE")?.toInteger() ?: 107)
-        versionName (System.getenv("APP_VERSION_NAME") ?: "1.2.2")
+        versionCode (System.getenv("APP_VERSION_CODE")?.toInteger() ?: 108)
+        versionName (System.getenv("APP_VERSION_NAME") ?: "1.2.3")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
