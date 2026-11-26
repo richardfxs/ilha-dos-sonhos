@@ -182,6 +182,19 @@ const continued = await ownerMirror.continueActive(ownerManager);
 assert.equal(continued.ok, true);
 assert.equal(continued.slot.data.money, 2200);
 
+const staleRefsStorage = new MemoryStorage();
+staleRefsStorage.setItem('ilha-dos-sonhos-cloud-save-refs-v1', JSON.stringify({
+  local_slot_that_was_cleared: { cloudSaveId: createdCloudSaveId, version: 1, dirty: true, conflict: false },
+}));
+const recoveryService = createCloudSaveService({
+  walletService: backend.createWallet('player-a'),
+  storage: staleRefsStorage,
+});
+const recoveredLocalManager = createSaveManager();
+const recoveredMirror = await recoveryService.continueActive(recoveredLocalManager);
+assert.equal(recoveredMirror.ok, true, 'a missing local mirror must recover from the cloud instead of blocking Continue');
+assert.equal(recoveredMirror.slot.data.money, 2200, 'recovery must restore the authoritative cloud progress');
+
 const importTarget = ownerManager.createNewSlot('Save para importar');
 importTarget.data.money = 9500;
 const callsBeforeRejectedImport = backend.requestLog.length;
