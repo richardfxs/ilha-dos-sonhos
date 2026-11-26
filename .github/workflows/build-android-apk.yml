@@ -2,6 +2,8 @@ name: Build Android APK (Capacitor Landscape)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   build-apk:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-android]'))
     runs-on: ubuntu-latest
     env:
       VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_WEB_CLIENT_ID }}
@@ -269,8 +272,8 @@ jobs:
           name: ilha-dos-sonhos-play-aab
           path: ilha-dos-sonhos.aab
 
-      - name: Publish Signed APK to Public Distribution Repo (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Signed APK to Public Distribution Repo (authorized release)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-android]'))
         env:
           GH_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
         run: |
@@ -278,20 +281,28 @@ jobs:
             echo "::error::RELEASES_DEPLOY_TOKEN secret is required to publish to richardfxs/ilha-dos-sonhos-releases while keeping source repo private."
             exit 1
           fi
-          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${APP_VERSION_NAME}"
+          fi
           DIST_REPO="richardfxs/ilha-dos-sonhos-releases"
           NOTES=$(node -e "try{const d=require('./site/updates.json').current;console.log(d.title + ' — ' + d.summary);}catch{console.log('Lançamento oficial ' + process.env.TAG + ' de Ilha dos Sonhos para Android (orientação horizontal) e Web.');}")
           gh release view "$TAG" --repo "$DIST_REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$DIST_REPO" --title "Ilha dos Sonhos $TAG" --notes "$NOTES"
           gh release upload "$TAG" ilha-dos-sonhos.apk --repo "$DIST_REPO" --clobber
 
       - name: Update fixed APK download without changing other Pages files
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-android]'))
         env:
           DEPLOY_TOKEN: ${{ secrets.RELEASES_DEPLOY_TOKEN }}
         run: |
           set -euo pipefail
           : "${DEPLOY_TOKEN:?RELEASES_DEPLOY_TOKEN secret is required}"
-          TAG="${GITHUB_REF#refs/tags/}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${APP_VERSION_NAME}"
+          fi
           git clone --filter=blob:none --sparse --depth=1 --branch gh-pages \
             "https://x-access-token:${DEPLOY_TOKEN}@github.com/richardfxs/ilha-dos-sonhos-releases.git" pages-publish
           cd pages-publish
