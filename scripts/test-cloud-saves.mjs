@@ -152,6 +152,7 @@ assert.equal(created.name, 'Partida da conta');
 assert.equal(local.getSlotById(preserved.id).data.money, 8472, 'new game must preserve existing local saves');
 assert.notEqual(local.getActiveSlotId(), preserved.id);
 assert.equal(backend.activeByPlayer.size, 1);
+const createdCloudSaveId = backend.activeByPlayer.get('player-a');
 
 const otherPlayerCloud = createCloudSaveService({
   walletService: backend.createWallet('player-b'),
@@ -194,7 +195,7 @@ assert.equal(imported.cloudSave.data.money, 9500);
 assert.equal(ownerManager.getSlotById(importTarget.id).data.money, 9500, 'local save must remain unchanged after import');
 const cloudList = await ownerMirror.listCloudSaves();
 assert.equal(cloudList.length, 2, 'all account saves must be listed');
-const selected = await ownerMirror.loadCloudSave(created.id, ownerManager);
+const selected = await ownerMirror.loadCloudSave(createdCloudSaveId, ownerManager);
 assert.equal(selected.data.money, 2200, 'selecting a cloud save loads its saved progress');
 const deleted = await ownerMirror.deleteCloudSave(imported.cloudSave.id, ownerManager);
 assert.equal(deleted.deleted, true, 'cloud save deletion must be explicit and confirmed by backend');
