@@ -32,7 +32,7 @@ jobs:
 
       - name: Build production bundle for GitHub Pages
         env:
-          VITE_BASE_PATH: /ilha-dos-sonhos/
+          VITE_BASE_PATH: /
         run: npm run build
 
       - name: Configure GitHub Pages
