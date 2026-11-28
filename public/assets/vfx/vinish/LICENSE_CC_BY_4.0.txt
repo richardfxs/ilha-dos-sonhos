@@ -1,0 +1,5 @@
+﻿Vinish Free VFX Library (curated 1024x1024 8x8 sprite sheets)
+Creator: vinish.dev
+Source: https://vinish.dev/free-vfx/categories
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+URL: https://creativecommons.org/licenses/by/4.0/

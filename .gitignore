@@ -1,33 +1,41 @@
-# Dependencies & build outputs
+# Dependencies
 node_modules/
-dist/
-site-dist/
 
-# Local backups & temporary files
-.backups/
+# Build outputs & caches
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+
+# Logs & temporary files
+logs/
 *.log
 npm-debug.log*
-.DS_Store
-Thumbs.db
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.zip
 
-# Environment variables, secrets & Android signing keys
+# Local environment & secrets
 .env
 .env.*
-*.keystore
-*.jks
-key.properties
-local.properties
-google-services.json
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
 
-# Android Gradle & IDE caches
-android/.gradle/
-android/build/
-android/app/build/
-android/app/src/main/assets/public/
-android/local.properties
-*.apk
-.idea/
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
 .vscode/
-
-# Personal save exports (never commit user saves)
-*save*.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

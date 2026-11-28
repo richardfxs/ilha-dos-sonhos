@@ -1,8 +1,0 @@
-{
-  "current": {
-    "version": "1.2.4",
-    "date": "26 de novembro de 2026",
-    "title": "Sincronização de saves entre dispositivos",
-    "summary": "Corrige a API de saves na nuvem e adiciona lista de partidas com opções para carregar e excluir saves locais ou da conta, preservando os dados existentes."
-  }
-}
