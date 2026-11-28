@@ -1,5 +1,4 @@
 import './styles/main.css';
-import './editor/editor.css';
 import { installThreeAssetUrlResolver } from './core/assetUrl.js';
 installThreeAssetUrlResolver();
 import { EventBus } from './core/EventBus.js';
@@ -50,7 +49,7 @@ import { ItemThumbnailRenderer } from './ui/ItemThumbnailRenderer.js';
 import { PremiumHUD } from './ui/PremiumHUD.js';
 import { TALENT_ICON_MANIFEST } from './talents/TalentAssetManifest.js';
 import { REGIONS } from './regions/RegionConfig.js';
-import { WorldEditor } from './editor/WorldEditor.js';
+import { AuthoredWorldRuntime } from './world/AuthoredWorldRuntime.js';
 import { buildBaseAuthoredWorldData } from './world/AuthoredWorldData.js';
 
 async function bootstrap() {
@@ -251,27 +250,45 @@ async function bootstrap() {
   });
   const ambientAudio = new AmbientAudio(bus);
 
-  // Editor de Mundo 3D integrado (modo separado, inicialização sob demanda ao abrir)
-  const worldEditor = new WorldEditor({
-    engine,
-    bus,
-    input,
-    assets,
-    terrainBuilder,
-    vegetation,
-    worldExpansion,
-    streamer,
-    navGrid,
-    lighting,
-    atmosphere,
-    lightPool,
-    water,
-    player,
-    npcSystem,
-    combat,
-    eldoriaGroup,
-    outerData
-  });
+  // Em produção usa apenas o streamer somente-leitura do mundo autorado.
+  // O Editor de Mundo 3D existe exclusivamente em desenvolvimento local (import.meta.env.DEV).
+  let worldEditor = null;
+  let authoredWorldStreamer = null;
+
+  if (import.meta.env.DEV) {
+    const [, { WorldEditor }] = await Promise.all([
+      import('./editor/editor.css'),
+      import('./editor/WorldEditor.js')
+    ]);
+    worldEditor = new WorldEditor({
+      engine,
+      bus,
+      input,
+      assets,
+      terrainBuilder,
+      vegetation,
+      worldExpansion,
+      streamer,
+      navGrid,
+      lighting,
+      atmosphere,
+      lightPool,
+      water,
+      player,
+      npcSystem,
+      combat,
+      eldoriaGroup,
+      outerData
+    });
+    authoredWorldStreamer = worldEditor;
+  } else {
+    authoredWorldStreamer = new AuthoredWorldRuntime({
+      engine,
+      assets,
+      terrainBuilder,
+      navGrid
+    });
+  }
 
   bus.on('quality:request', (key) => engine.setQuality(key));
   bus.on('quality:changed', ({ preset }) => {
@@ -288,7 +305,7 @@ async function bootstrap() {
     vegetation.updateAround(player.position, true, null, 1);
     vegetation._pendingComplete = false;
     worldExpansion.updateAround(player.position, true);
-    worldEditor.updateStreaming(player.position, true);
+    authoredWorldStreamer.updateStreaming(player.position, true);
     streamer.updateImmediate(player.position);
   };
 
@@ -304,7 +321,7 @@ async function bootstrap() {
   let prevStreamZ = player.position.z;
 
   engine.register((dt, elapsed) => {
-    if (worldEditor.isActive) {
+    if (import.meta.env.DEV && worldEditor?.isActive) {
       worldEditor.update(dt, elapsed);
       return;
     }
@@ -339,7 +356,7 @@ async function bootstrap() {
       }
     }
     worldExpansion.updateAround(player.position);
-    worldEditor.updateStreaming(player.position, false);
+    authoredWorldStreamer.updateStreaming(player.position, false);
     streamer.update(player.position);
     systems.update(dt, elapsed, player.position);
     combatFeedback.update(dt);
@@ -361,18 +378,28 @@ async function bootstrap() {
 
   engine.start();
 
-  // Carrega a camada autorada de mundo (6 regiões + quaisquer edições salvas pelo jogador) sob demanda
-  worldEditor.restoreWorldOnBoot(buildBaseAuthoredWorldData, player.position);
-  const openEditorBtn = document.getElementById('btn-open-world-editor');
-  if (openEditorBtn) {
-    openEditorBtn.addEventListener('click', () => worldEditor.enter());
-  }
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'F9') {
-      e.preventDefault();
-      worldEditor.toggle();
+  // Carrega a camada autorada de mundo (6 regiões) sob demanda
+  if (import.meta.env.DEV && worldEditor) {
+    worldEditor.restoreWorldOnBoot(buildBaseAuthoredWorldData, player.position);
+    const hudTopLeft = document.getElementById('hud-top-left');
+    if (hudTopLeft && !document.getElementById('btn-open-world-editor')) {
+      const openEditorBtn = document.createElement('button');
+      openEditorBtn.id = 'btn-open-world-editor';
+      openEditorBtn.className = 'btn-open-world-editor';
+      openEditorBtn.title = 'Abrir Editor de Mundo 3D (F9)';
+      openEditorBtn.textContent = 'Editor de Mundo [F9]';
+      openEditorBtn.addEventListener('click', () => worldEditor.enter());
+      hudTopLeft.appendChild(openEditorBtn);
     }
-  });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        worldEditor.toggle();
+      }
+    });
+  } else {
+    authoredWorldStreamer.loadWorld(buildBaseAuthoredWorldData, player.position);
+  }
 
   window.__ILHA__ = {
     engine,
@@ -402,8 +429,8 @@ async function bootstrap() {
     premiumHUD,
     portraitRenderer,
     ambientAudio,
-    worldEditor,
-    regions: REGIONS
+    regions: REGIONS,
+    ...(import.meta.env.DEV && worldEditor ? { worldEditor } : {})
   };
 }
 
