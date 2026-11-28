@@ -1,4 +1,5 @@
 import { TALENT_FRAME_ASSETS } from './TalentAssetManifest.js';
+import { resolveAssetUrl } from '../core/assetUrl.js';
 import { BUILD_ARCHETYPES, TALENT_NODE_TYPES, TALENT_UNLOCK_STATES } from './TalentSchema.js';
 import { ACTIVE_SKILLS } from '../skills/ActiveSkillRegistry.js';
 
@@ -140,8 +141,8 @@ export class TalentTreeUI {
           : null;
 
       btn.innerHTML = `
-        <img class="tt-node-icon" src="${node.icon}" alt="${node.name}" draggable="false" />
-        ${frameAsset ? `<img class="tt-node-frame" src="${frameAsset}" alt="" draggable="false" />` : '<span class="tt-node-ring"></span>'}
+        <img class="tt-node-icon" src="${resolveAssetUrl(node.icon)}" alt="${node.name}" draggable="false" />
+        ${frameAsset ? `<img class="tt-node-frame" src="${resolveAssetUrl(frameAsset)}" alt="" draggable="false" />` : '<span class="tt-node-ring"></span>'}
         ${node.unlocksSkill ? '<span class="tt-node-skill-dot" title="Libera Habilidade Ativa">✦</span>' : ''}
       `;
 

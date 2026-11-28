@@ -1,4 +1,5 @@
 import { ACTIVE_SKILLS, SKILL_SLOT_KEYS } from './ActiveSkillRegistry.js';
+import { resolveAssetUrl } from '../core/assetUrl.js';
 
 /**
  * Barra HUD de 4 slots (Q, W, E, R) + modal de atribuição de habilidades em pt-BR.
@@ -206,7 +207,7 @@ export class SkillBarUI {
       const row = document.createElement('div');
       row.className = 'sam-skill-row unlocked';
       row.innerHTML = `
-        <img class="sam-skill-icon" src="${skill.icon}" alt="${skill.name}" />
+        <img class="sam-skill-icon" src="${resolveAssetUrl(skill.icon)}" alt="${skill.name}" />
         <div class="sam-skill-info">
           <div class="sam-skill-title-line">
             <span class="sam-skill-name">${skill.name}</span>
@@ -234,7 +235,7 @@ export class SkillBarUI {
 
       if (skill) {
         el.btn.classList.remove('is-empty');
-        el.icon.src = skill.icon;
+        el.icon.src = resolveAssetUrl(skill.icon);
         el.icon.alt = skill.name;
         el.icon.classList.remove('hidden');
         el.dot.classList.add('hidden');

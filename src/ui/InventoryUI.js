@@ -9,6 +9,9 @@ import {
   compareEquipment
 } from '../items/EquipmentSchema.js';
 import { FALLBACK_ITEM_ICON, getItemIcon } from '../items/ItemIconManifest.js';
+import { resolveAssetUrl } from '../core/assetUrl.js';
+
+const RESOLVED_FALLBACK_ICON = resolveAssetUrl(FALLBACK_ITEM_ICON);
 
 const FILTER_TABS = [
   { id: 'all', label: 'Todos' },
@@ -257,7 +260,7 @@ export class InventoryUI {
         });
       });
     }
-    return item.icon || getItemIcon(tplId);
+    return resolveAssetUrl(item.icon || getItemIcon(tplId));
   }
 
   render() {
@@ -281,7 +284,7 @@ export class InventoryUI {
         const tplId = item.templateId || item.id;
         const iconSrc = this._resolveItemArtwork(item);
         const isArt = iconSrc.startsWith('data:') || iconSrc.endsWith('.png');
-        div.innerHTML = `<img class="inv-item-icon ${isArt ? 'is-3d-art' : ''}" data-tpl-icon="${tplId}" src="${iconSrc}" width="34" height="34" alt="${item.name}" draggable="false" onerror="this.onerror=null;this.src='${FALLBACK_ITEM_ICON}'" /><span class="inv-eq-label">${def.label}</span>`;
+        div.innerHTML = `<img class="inv-item-icon ${isArt ? 'is-3d-art' : ''}" data-tpl-icon="${tplId}" src="${iconSrc}" width="34" height="34" alt="${item.name}" draggable="false" onerror="this.onerror=null;this.src='${RESOLVED_FALLBACK_ICON}'" /><span class="inv-eq-label">${def.label}</span>`;
       } else {
         div.innerHTML = `<span class="inv-eq-empty-name">${def.label}</span>`;
       }
@@ -333,7 +336,7 @@ export class InventoryUI {
         const iconSrc = this._resolveItemArtwork(item);
         const isArt = iconSrc.startsWith('data:') || iconSrc.endsWith('.png');
         cell.innerHTML = `
-          <img class="inv-item-icon ${isArt ? 'is-3d-art' : ''}" data-tpl-icon="${tplId}" src="${iconSrc}" width="40" height="40" alt="${item.name}" draggable="false" onerror="this.onerror=null;this.src='${FALLBACK_ITEM_ICON}'" />
+          <img class="inv-item-icon ${isArt ? 'is-3d-art' : ''}" data-tpl-icon="${tplId}" src="${iconSrc}" width="40" height="40" alt="${item.name}" draggable="false" onerror="this.onerror=null;this.src='${RESOLVED_FALLBACK_ICON}'" />
           ${(item.quantity || 1) > 1 ? `<span class="inv-cell-qty">x${item.quantity}</span>` : ''}
         `;
       } else {

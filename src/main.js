@@ -1,5 +1,7 @@
 import './styles/main.css';
 import './editor/editor.css';
+import { installThreeAssetUrlResolver } from './core/assetUrl.js';
+installThreeAssetUrlResolver();
 import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
 import { InputManager } from './core/InputManager.js';

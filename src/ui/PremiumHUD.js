@@ -6,6 +6,8 @@ import { ITEM_RARITIES } from '../items/EquipmentSchema.js';
  * 3 Atalhos de Poções (1/2/3), Indicadores de Status, Atalhos (I / P / T / J),
  * Painel de Objetivos e Notificações de Saque sem obstruir o mundo 3D.
  */
+import { resolveAssetUrl } from '../core/assetUrl.js';
+
 export class PremiumHUD {
   constructor(bus, { combat, progression, talents, inventory, skillBarUI, inventoryUI, talentTreeUI, thumbnailRenderer = null }) {
     this.bus = bus;
@@ -86,23 +88,23 @@ export class PremiumHUD {
           <!-- Atalhos de Menu ARPG -->
           <div class="arpg-menu-shortcuts">
             <button type="button" id="arpg-btn-inv" class="arpg-menu-btn" title="Inventário (I)">
-              <img src="/assets/icons/items/hud_backpack.svg" alt="" width="19" height="19" />
+              <img src="${resolveAssetUrl('/assets/icons/items/hud_backpack.svg')}" alt="" width="19" height="19" />
               <span>Inv</span>
               <em>I</em>
             </button>
             <button type="button" id="arpg-btn-char" class="arpg-menu-btn" title="Personagem &amp; Equipamento (P)">
-              <img src="/assets/icons/items/hud_chest.svg" alt="" width="19" height="19" />
+              <img src="${resolveAssetUrl('/assets/icons/items/hud_chest.svg')}" alt="" width="19" height="19" />
               <span>Equip</span>
               <em>P</em>
             </button>
             <button type="button" id="arpg-btn-talents" class="arpg-menu-btn" title="Árvore de Talentos (T)">
-              <img src="/assets/icons/items/hud_talents.svg" alt="" width="19" height="19" />
+              <img src="${resolveAssetUrl('/assets/icons/items/hud_talents.svg')}" alt="" width="19" height="19" />
               <span>Talentos</span>
               <em>T</em>
               <span id="arpg-talent-badge" class="arpg-badge hidden">0</span>
             </button>
             <button type="button" id="arpg-btn-quests" class="arpg-menu-btn" title="Objetivos &amp; Crônicas (J)">
-              <img src="/assets/icons/items/hud_quests.svg" alt="" width="19" height="19" />
+              <img src="${resolveAssetUrl('/assets/icons/items/hud_quests.svg')}" alt="" width="19" height="19" />
               <span>Missões</span>
               <em>J</em>
             </button>
@@ -340,7 +342,7 @@ export class PremiumHUD {
         const tplId = item.templateId || item.id;
         el.classList.remove('is-empty');
         const thumb = this.thumbnailRenderer?.getThumbnail(tplId);
-        icon.src = thumb || item.icon || '';
+        icon.src = thumb || resolveAssetUrl(item.icon) || '';
         if (!thumb && this.thumbnailRenderer?.has3DModel(item)) {
           this.thumbnailRenderer.requestThumbnail(item, (_id, dataUrl) => {
             icon.src = dataUrl;
